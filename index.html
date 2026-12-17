@@ -1659,9 +1659,12 @@ html.mk-tg button,html.mk-tg a,html.mk-tg [role=button],html.mk-tg .note-btn-wra
         tg = /tgWebApp(Data|Version|Platform)/.test(hash) || /Telegram/i.test(navigator.userAgent || "") || !!w.TelegramWebviewProxy || !!(w.sessionStorage && w.sessionStorage.getItem("__telegram__initParams"));
     }
     catch (_) { }
-    if (!tg || w.__MU_HOST)
+    /* perf: phones (Telegram or a plain mobile browser) get the fast tier by default; MKPerf.set("mid") brings the glass/blur look back */
+    var coarse = !1;
+    try { coarse = !!(w.matchMedia && w.matchMedia("(pointer:coarse)").matches); } catch (_) { }
+    if (!(tg || coarse) || w.__MU_HOST)
         return;
-    var mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0, low = !!(mem && mem <= 4 || cores && cores <= 4);
+    var mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0, low = !0;
     function mode() { var m = ls(LS); return m === "lite" || m === "mid" || m === "off" ? m : "auto"; }
     function apply() {
         var m = mode(), lite = m === "lite" || m === "auto" && (low || ls(LA) === "lite");
@@ -39161,10 +39164,10 @@ var ecoOptions = [["typing", "توقف انیمیشن‌ها هنگام تایپ
 }
 catch {
     return !0;
-} } function row(id, title, desc, val, sub) { return '<div class="mu-set-row"' + (sub ? ' style="margin-inline-start:14px"' : "") + '><div class="mu-set-text"><div class="mu-set-title">' + title + '</div><div class="mu-set-desc">' + desc + '</div></div><button type="button" class="mu-switch" role="switch" data-eco="' + id + '" aria-checked="' + (val ? "true" : "false") + '" aria-label="' + title + `" onclick="MU_Eco.toggle('` + id + `')"></button></div>`; } function html(f, only) { var h = '<div class="mu-set-title" style="margin:16px 2px 8px">' + (f ? "صرفه‌جویی انرژی (Eco)" : "Eco / power saving") + "</div>"; return h += row("all", f ? "حالت Eco (کلید اصلی)" : "Eco mode (master switch)", f ? "پیش‌فرض روشن. با خاموش کردن، هیچ انیمیشنی خودکار متوقف نمی‌شود." : "On by default. Turn off to never auto-pause animations.", cfg.all, !1), ecoOptions.forEach(function (it) { only && only.indexOf(it[0]) < 0 || (h += row(it[0], f ? it[1] : it[2], f ? it[3] : it[4], cfg[it[0]], !0)); }), h; } function sync() { for (var sw = document.querySelectorAll("[data-eco]"), i = 0; i < sw.length; i++) {
+} } function row(id, title, desc, val, sub) { return '<div class="mu-set-row"' + (sub ? ' style="margin-inline-start:14px"' : "") + '><div class="mu-set-text"><div class="mu-set-title">' + title + '</div><div class="mu-set-desc">' + desc + '</div></div><button type="button" class="mu-switch" role="switch" data-eco="' + id + '" aria-checked="' + (val ? "true" : "false") + '" aria-label="' + title + `" onclick="MU_Eco.toggle('` + id + `')"></button></div>`; } function html(f, only) { var h = '<div class="mu-set-title" style="margin:16px 2px 8px">' + (f ? "صرفه‌جویی انرژی (Eco)" : "Eco / power saving") + "</div>"; return h += row("all", f ? "حالت Eco (کلید اصلی)" : "Eco mode (master switch)", f ? "پیش‌فرض روشن. با خاموش کردن، هیچ انیمیشنی خودکار متوقف نمی‌شود." : "On by default. Turn off to never auto-pause animations.", cfg.all, !1), ecoOptions.forEach(function (it) { only && only.indexOf(it[0]) < 0 || (h += row(it[0], f ? it[1] : it[2], f ? it[3] : it[4], cfg[it[0]], !0)); }), h; } function liteOn() { try { var m = window.MKPerf.mode(); return m !== "mid" && m !== "off"; } catch (e) { return !1; } } function liteRow(f, only) { if (!window.MKPerf || only && only.indexOf("all") < 0) return ""; var ti = f ? "حالت سبک (سرعت بیشتر)" : "Lite mode (faster)", de = f ? "بلور شیشه‌ای، سایه‌ها و انیمیشن‌های تزئینی خاموش می‌شوند تا برنامه روان‌تر شود. با خاموش کردن، ظاهر کامل برمی‌گردد." : "Turns off glass blur, shadows and decorative animations for smoother performance. Turn off to get the full look back."; return '<div class="mu-set-title" style="margin:16px 2px 8px">' + (f ? "سرعت و روانی" : "Speed") + '</div><div class="mu-set-row"><div class="mu-set-text"><div class="mu-set-title">' + ti + '</div><div class="mu-set-desc">' + de + '</div></div><button type="button" class="mu-switch" role="switch" data-lite="1" aria-checked="' + (liteOn() ? "true" : "false") + '" aria-label="' + ti + '" onclick="MU_Eco.toggleLite()"></button></div>'; } function sync() { try { var ls = document.querySelectorAll("[data-lite]"); for (var j = 0; j < ls.length; j++) ls[j].setAttribute("aria-checked", liteOn() ? "true" : "false"); } catch (e) { } for (var sw = document.querySelectorAll("[data-eco]"), i = 0; i < sw.length; i++) {
     var k = sw[i].getAttribute("data-eco");
     sw[i].setAttribute("aria-checked", cfg[k] ? "true" : "false");
-} } window.MU_Eco = { html: html, get: function (k) { return !!cfg[k]; }, all: function () { var o = {}; for (var k in DEF)
+} } window.MU_Eco = { html: function (f, only) { var l = ""; try { l = liteRow(f, only); } catch (e) { } return l + html(f, only); }, toggleLite: function () { try { window.MKPerf.set(liteOn() ? "mid" : "lite"); } catch (e) { } sync(); }, get: function (k) { return !!cfg[k]; }, all: function () { var o = {}; for (var k in DEF)
         o[k] = !!cfg[k]; return o; }, set: function (k, v) { return k in DEF ? (v = v ? 1 : 0, !!cfg[k] != !!v && this.toggle(k), !0) : !1; }, toggle: function (k) { cfg[k] = cfg[k] ? 0 : 1, save(), sync(), k === "idle" && wake(), apply(); } }; })();
 </script>
 <script id="muPlateLtr">
@@ -58570,6 +58573,50 @@ html.mu-clk-open #muTgClockBd{animation:mkmBd .16s ease-out}
 #mkWcSec .mkc-d{flex:none;width:6px;height:6px;border-radius:50%;background:#8a8f98}
 #mkWcSec .mkw-clock.mkc-ok .mkc-d{background:#34c759}
 #mkWcSec .mkw-hint{font-size:10.5px;opacity:.55;font-weight:500}</style>
+<style id="mkModernUI">
+/* Modern look (gentle pass): rounder shapes, smoother motion, clearer focus. Colors/themes are untouched. */
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;scrollbar-width:thin}
+html body,html{--border-radius-main:18px;--border-radius-sm:12px}
+html body :is(button,.btn-main,.custom-btn,.mu-vs-opt,[role=button]){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html body :is(.btn-main,.custom-btn){border-radius:14px;transition:transform .2s cubic-bezier(.2,.8,.2,1),background-color .2s ease,border-color .2s ease,opacity .2s ease,box-shadow .2s ease}
+html body :is(.btn-main,.custom-btn):active{transform:scale(.97)}
+html body .note-btn-wrap .custom-btn.note-item{border-radius:18px}
+html body .advanced-card{border-radius:24px}
+html body .advanced-card :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select),html body .text-box{border-radius:14px}
+html body .mu-set-row{border-radius:16px}
+html body .mu-vs-seg{border-radius:14px}
+html body .mu-vs-opt{border-radius:11px;transition:background-color .2s ease,transform .15s ease,opacity .2s ease}
+html body .mu-vs-opt:active{transform:scale(.97)}
+html body .mu-switch{transition:background-color .25s ease,border-color .25s ease}
+html body .mu-switch:after{transition:transform .28s cubic-bezier(.34,1.4,.5,1),opacity .2s ease}
+html body #toast{border-radius:16px}
+html body :is(button,a,[role=button],[role=switch]):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+html body :is(.btn-main,.custom-btn,.mu-vs-opt):active{transform:none}
+html body .mu-switch:after{transition:none}
+}
+</style>
+<style id="mkModernUI2">
+/* Modern look, pass 2: softer depth, roomier cards, gentle entrances. Zero-specificity shadows never override a theme's own. */
+:where(html body .note-btn-wrap .custom-btn.note-item){box-shadow:0 1px 2px rgba(0,0,0,.18),0 8px 20px -12px rgba(0,0,0,.45)}
+:where(html body .advanced-card){box-shadow:0 2px 6px rgba(0,0,0,.2),0 28px 70px -18px rgba(0,0,0,.55)}
+html body .note-btn-wrap .custom-btn{padding:13px 16px;min-height:52px;gap:6px}
+html body .note-item-title{font-weight:650;letter-spacing:.1px}
+html body .note-item-meta{line-height:1.5;opacity:.82}
+html body .mu-set-row{padding-block:13px}
+html body :is(.mu-nav-item,.mu-nav-row){transition:background-color .18s ease,transform .15s ease}
+html body :is(.mu-nav-item,.mu-nav-row):active{transform:scale(.98)}
+@supports (color:color-mix(in srgb,red 10%,transparent)){
+html body .text-box:focus,html body .advanced-card :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select):focus{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 16%,transparent);outline:none}
+}
+@keyframes mkUiRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+html body .advanced-modal .advanced-card:not(.mk-page){animation:mkUiRise .26s cubic-bezier(.2,.8,.2,1)}
+html body #toast{animation:mkUiRise .22s ease-out}
+@media (prefers-reduced-motion:reduce){
+html body .advanced-modal .advanced-card:not(.mk-page),html body #toast{animation:none}
+html body :is(.mu-nav-item,.mu-nav-row):active{transform:none}
+}
+</style>
 <script type="application/json" id="muClkZones">[["UTC","ساعت جهانی","World time"],
 ["Asia/Tehran","تهران","Tehran"],
 ["Europe/London","لندن","London"],
@@ -62992,14 +63039,18 @@ html.mu-clk-open #muTgClockBd{animation:mkmBd .16s ease-out}
         if (sa !== lastTop || ca !== lastH) { lastTop = sa; lastH = ca; el.style.setProperty("--mu-clk-top", sa + "px"); el.style.setProperty("--mu-clk-h", ca + "px"); }
     }
     function lum(c) {
+        var hx = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(c || "").trim());
+        if (hx) { var hs = hx[1]; if (hs.length === 3) hs = hs[0] + hs[0] + hs[1] + hs[1] + hs[2] + hs[2]; return (0.2126 * parseInt(hs.substr(0, 2), 16) + 0.7152 * parseInt(hs.substr(2, 2), 16) + 0.0722 * parseInt(hs.substr(4, 2), 16)) / 255; }
         var m = /rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)(?:[ ,/]+([\d.]+))?/.exec(c || ""); if (!m || (m[4] !== undefined && +m[4] === 0)) return null;
         return (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
     }
     var lastFg = "";
     function color() {
         try {
-            if (document.body && document.body.classList.contains("mu-scrolling")) return;
-            var st = document.getElementById("muTgTopStrip"), L = st ? lum(getComputedStyle(st).backgroundColor) : null;
+            if (document.body && document.body.classList.contains("mu-scrolling")) { setTimeout(colorSoon, 350); return; }
+            var L = null, st = document.getElementById("muTgTopStrip");
+            try { L = lum(document.documentElement.style.getPropertyValue("--mu-tg-strip")); } catch (e) { }
+            if (L === null) L = st ? lum(getComputedStyle(st).backgroundColor) : null;
             if (L === null) L = lum(getComputedStyle(document.body).backgroundColor);
             if (L === null) L = lum(getComputedStyle(document.documentElement).backgroundColor);
             var fg = L !== null && L > 0.6 ? "#111318" : "#ffffff";
@@ -63051,12 +63102,14 @@ html.mu-clk-open #muTgClockBd{animation:mkmBd .16s ease-out}
         idle = !(fs || menuOpen || wcVis);
         tm = setTimeout(tick, idle ? 3000 : 1000 - (now() % 1000) + 15);
     }
-    var colT = 0;
+    var colT = 0, colB = [0, 0, 0];
     function colorSoon() {
         wake();
         // style recalculation is only worth it while the header clock or the city menu is actually visible
         if (!menuOpen && !(isOn() && R.classList.contains("mu-tg-fs"))) return;
-        if (colT) return; colT = setTimeout(function () { colT = 0; color(); }, 400);
+        clearTimeout(colT); colT = setTimeout(function () { colT = 0; color(); }, 120);
+        clearTimeout(colB[0]); clearTimeout(colB[1]); clearTimeout(colB[2]);
+        colB[0] = setTimeout(color, 500); colB[1] = setTimeout(color, 1100); colB[2] = setTimeout(color, 2200);
     }
 var CONT = [["AS", "آسیا", "Asia"], ["EU", "اروپا", "Europe"], ["NA", "آمریکای شمالی", "North America"], ["SA", "آمریکای جنوبی", "South America"], ["AF", "آفریقا", "Africa"], ["OC", "اقیانوسیه", "Oceania"]];
     var CMAP = {"Asia/Tehran":["AS","ایران","Iran"],"Europe/London":["EU","بریتانیا","United Kingdom"],"Europe/Istanbul":["AS","ترکیه","Turkey"],"Asia/Dubai":["AS","امارات","UAE"],"Europe/Moscow":["EU","روسیه","Russia"],"Asia/Kolkata":["AS","هند","India"],"Asia/Shanghai":["AS","چین","China"],"Asia/Tokyo":["AS","ژاپن","Japan"],"Australia/Sydney":["OC","استرالیا","Australia"],"America/New_York":["NA","آمریکا","United States"],"America/Los_Angeles":["NA","آمریکا","United States"],"America/Vancouver":["NA","کانادا","Canada"],"America/Toronto":["NA","کانادا","Canada"],"America/Chicago":["NA","آمریکا","United States"],"America/Denver":["NA","آمریکا","United States"],"America/Mexico_City":["NA","مکزیک","Mexico"],"America/Sao_Paulo":["SA","برزیل","Brazil"],"America/Anchorage":["NA","آمریکا","United States"],"Pacific/Honolulu":["NA","آمریکا","United States"],"Europe/Paris":["EU","فرانسه","France"],"Europe/Berlin":["EU","آلمان","Germany"],"Europe/Rome":["EU","ایتالیا","Italy"],"Europe/Madrid":["EU","اسپانیا","Spain"],"Europe/Amsterdam":["EU","هلند","Netherlands"],"Africa/Cairo":["AF","مصر","Egypt"],"Africa/Lagos":["AF","نیجریه","Nigeria"],"Africa/Johannesburg":["AF","آفریقای جنوبی","South Africa"],"Asia/Riyadh":["AS","عربستان سعودی","Saudi Arabia"],"Asia/Baghdad":["AS","عراق","Iraq"],"Asia/Kabul":["AS","افغانستان","Afghanistan"],"Asia/Karachi":["AS","پاکستان","Pakistan"],"Asia/Tashkent":["AS","ازبکستان","Uzbekistan"],"Asia/Dhaka":["AS","بنگلادش","Bangladesh"],"Asia/Bangkok":["AS","تایلند","Thailand"],"Asia/Singapore":["AS","سنگاپور","Singapore"],"Asia/Hong_Kong":["AS","هنگ‌کنگ","Hong Kong"],"Asia/Seoul":["AS","کره جنوبی","South Korea"],"Pacific/Auckland":["OC","نیوزیلند","New Zealand"],"America/Montreal":["NA","کانادا","Canada"],"America/Edmonton":["NA","کانادا","Canada"],"America/Winnipeg":["NA","کانادا","Canada"],"America/Halifax":["NA","کانادا","Canada"],"America/Phoenix":["NA","آمریکا","United States"],"America/Havana":["NA","کوبا","Cuba"],"America/Bogota":["SA","کلمبیا","Colombia"],"America/Lima":["SA","پرو","Peru"],"America/Caracas":["SA","ونزوئلا","Venezuela"],"America/Santiago":["SA","شیلی","Chile"],"America/Argentina/Buenos_Aires":["SA","آرژانتین","Argentina"],"Atlantic/Reykjavik":["EU","ایسلند","Iceland"],"Europe/Dublin":["EU","ایرلند","Ireland"],"Europe/Lisbon":["EU","پرتغال","Portugal"],"Europe/Brussels":["EU","بلژیک","Belgium"],"Europe/Zurich":["EU","سوئیس","Switzerland"],"Europe/Vienna":["EU","اتریش","Austria"],"Europe/Prague":["EU","جمهوری چک","Czechia"],"Europe/Warsaw":["EU","لهستان","Poland"],"Europe/Budapest":["EU","مجارستان","Hungary"],"Europe/Stockholm":["EU","سوئد","Sweden"],"Europe/Oslo":["EU","نروژ","Norway"],"Europe/Copenhagen":["EU","دانمارک","Denmark"],"Europe/Helsinki":["EU","فنلاند","Finland"],"Europe/Athens":["EU","یونان","Greece"],"Europe/Kyiv":["EU","اوکراین","Ukraine"],"Europe/Simferopol":["EU","روسیه / اوکراین","Russia / Ukraine"],"Europe/Bucharest":["EU","رومانی","Romania"],"Asia/Baku":["AS","جمهوری آذربایجان","Azerbaijan"],"Asia/Tbilisi":["AS","گرجستان","Georgia"],"Asia/Yerevan":["AS","ارمنستان","Armenia"],"Asia/Qatar":["AS","قطر","Qatar"],"Asia/Kuwait":["AS","کویت","Kuwait"],"Asia/Muscat":["AS","عمان","Oman"],"Asia/Amman":["AS","اردن","Jordan"],"Asia/Beirut":["AS","لبنان","Lebanon"],"Asia/Damascus":["AS","سوریه","Syria"],"Asia/Jerusalem":["AS","اسرائیل و فلسطین","Israel & Palestine"],"Asia/Almaty":["AS","قزاقستان","Kazakhstan"],"Asia/Kathmandu":["AS","نپال","Nepal"],"Asia/Colombo":["AS","سریلانکا","Sri Lanka"],"Asia/Yangon":["AS","میانمار","Myanmar"],"Asia/Jakarta":["AS","اندونزی","Indonesia"],"Asia/Kuala_Lumpur":["AS","مالزی","Malaysia"],"Asia/Manila":["AS","فیلیپین","Philippines"],"Asia/Taipei":["AS","تایوان","Taiwan"],"Asia/Ho_Chi_Minh":["AS","ویتنام","Vietnam"],"Australia/Perth":["OC","استرالیا","Australia"],"Australia/Adelaide":["OC","استرالیا","Australia"],"Australia/Brisbane":["OC","استرالیا","Australia"],"Pacific/Fiji":["OC","فیجی","Fiji"],"Africa/Nairobi":["AF","کنیا","Kenya"],"Africa/Addis_Ababa":["AF","اتیوپی","Ethiopia"],"Africa/Casablanca":["AF","مراکش","Morocco"],"Africa/Algiers":["AF","الجزایر","Algeria"],"Africa/Tunis":["AF","تونس","Tunisia"],"Africa/Accra":["AF","غنا","Ghana"],"Asia/Pyongyang":["AS","کره شمالی","North Korea"],"Asia/Ulaanbaatar":["AS","مغولستان","Mongolia"],"Asia/Bishkek":["AS","قرقیزستان","Kyrgyzstan"],"Asia/Dushanbe":["AS","تاجیکستان","Tajikistan"],"Asia/Ashgabat":["AS","ترکمنستان","Turkmenistan"],"Asia/Samarkand":["AS","ازبکستان","Uzbekistan"],"Asia/Thimphu":["AS","بوتان","Bhutan"],"Asia/Vientiane":["AS","لائوس","Laos"],"Asia/Phnom_Penh":["AS","کامبوج","Cambodia"],"Asia/Brunei":["AS","برونئی","Brunei"],"Asia/Macau":["AS","ماکائو","Macau"],"Asia/Bahrain":["AS","بحرین","Bahrain"],"Asia/Aden":["AS","یمن","Yemen"],"Asia/Nicosia":["AS","قبرس","Cyprus"],"Asia/Yekaterinburg":["AS","روسیه","Russia"],"Asia/Omsk":["AS","روسیه","Russia"],"Asia/Krasnoyarsk":["AS","روسیه","Russia"],"Asia/Novokuznetsk":["AS","روسیه","Russia"],"Asia/Chita":["AS","روسیه","Russia"],"Asia/Yakutsk":["AS","روسیه","Russia"],"Asia/Sakhalin":["AS","روسیه","Russia"],"Asia/Magadan":["AS","روسیه","Russia"],"Asia/Anadyr":["AS","روسیه","Russia"],"Asia/Novosibirsk":["AS","روسیه","Russia"],"Asia/Irkutsk":["AS","روسیه","Russia"],"Asia/Vladivostok":["AS","روسیه","Russia"],"Asia/Kamchatka":["AS","روسیه","Russia"],"Indian/Maldives":["AS","مالدیو","Maldives"],"Europe/Minsk":["EU","بلاروس","Belarus"],"Europe/Kaliningrad":["EU","روسیه","Russia"],"Europe/Samara":["EU","روسیه","Russia"],"Europe/Belgrade":["EU","صربستان","Serbia"],"Europe/Sofia":["EU","بلغارستان","Bulgaria"],"Europe/Zagreb":["EU","کرواسی","Croatia"],"Europe/Sarajevo":["EU","بوسنی و هرزگوین","Bosnia and Herzegovina"],"Europe/Skopje":["EU","مقدونیه شمالی","North Macedonia"],"Europe/Tirane":["EU","آلبانی","Albania"],"Europe/Ljubljana":["EU","اسلوونی","Slovenia"],"Europe/Bratislava":["EU","اسلواکی","Slovakia"],"Europe/Riga":["EU","لتونی","Latvia"],"Europe/Vilnius":["EU","لیتوانی","Lithuania"],"Europe/Tallinn":["EU","استونی","Estonia"],"Europe/Chisinau":["EU","مولداوی","Moldova"],"Europe/Luxembourg":["EU","لوکزامبورگ","Luxembourg"],"Europe/Monaco":["EU","موناکو","Monaco"],"Europe/Malta":["EU","مالت","Malta"],"Atlantic/Azores":["EU","پرتغال","Portugal"],"Atlantic/Canary":["EU","اسپانیا","Spain"],"Africa/Khartoum":["AF","سودان","Sudan"],"Africa/Tripoli":["AF","لیبی","Libya"],"Africa/Dakar":["AF","سنگال","Senegal"],"Africa/Abidjan":["AF","ساحل عاج","Côte d’Ivoire"],"Africa/Kinshasa":["AF","کنگو (کینشاسا)","DR Congo"],"Africa/Luanda":["AF","آنگولا","Angola"],"Africa/Dar_es_Salaam":["AF","تانزانیا","Tanzania"],"Africa/Kampala":["AF","اوگاندا","Uganda"],"Africa/Harare":["AF","زیمبابوه","Zimbabwe"],"Africa/Maputo":["AF","موزامبیک","Mozambique"],"Africa/Mogadishu":["AF","سومالی","Somalia"],"Africa/Djibouti":["AF","جیبوتی","Djibouti"],"America/St_Johns":["NA","کانادا","Canada"],"America/Regina":["NA","کانادا","Canada"],"America/Nuuk":["NA","گرینلند","Greenland"],"America/Panama":["NA","پاناما","Panama"],"America/Costa_Rica":["NA","کاستاریکا","Costa Rica"],"America/Guatemala":["NA","گواتمالا","Guatemala"],"America/Jamaica":["NA","جامائیکا","Jamaica"],"America/Puerto_Rico":["NA","پورتوریکو","Puerto Rico"],"America/Santo_Domingo":["NA","جمهوری دومینیکن","Dominican Republic"],"America/La_Paz":["SA","بولیوی","Bolivia"],"America/Montevideo":["SA","اروگوئه","Uruguay"],"America/Guayaquil":["SA","اکوادور","Ecuador"],"America/Asuncion":["SA","پاراگوئه","Paraguay"],"America/Manaus":["SA","برزیل","Brazil"],"America/Rio_Branco":["SA","برزیل","Brazil"],"America/Noronha":["SA","برزیل","Brazil"],"Australia/Darwin":["OC","استرالیا","Australia"],"Australia/Hobart":["OC","استرالیا","Australia"],"Australia/Eucla":["OC","استرالیا","Australia"],"Australia/Lord_Howe":["OC","استرالیا","Australia"],"Pacific/Guam":["OC","گوام","Guam"],"Pacific/Port_Moresby":["OC","پاپوا گینه نو","Papua New Guinea"],"Pacific/Tongatapu":["OC","تونگا","Tonga"],"Pacific/Apia":["OC","ساموا","Samoa"],"Pacific/Tahiti":["OC","پلی‌نزی فرانسه","French Polynesia"],"Pacific/Kiritimati":["OC","کیریباتی","Kiribati"],"Africa/Porto-Novo":["AF","بنین","Benin"],"Africa/Gaborone":["AF","بوتسوانا","Botswana"],"Africa/Ouagadougou":["AF","بورکینافاسو","Burkina Faso"],"Africa/Bujumbura":["AF","بوروندی","Burundi"],"Atlantic/Cape_Verde":["AF","کیپ‌ورد","Cabo Verde"],"Africa/Douala":["AF","کامرون","Cameroon"],"Africa/Bangui":["AF","جمهوری آفریقای مرکزی","Central African Republic"],"Africa/Ndjamena":["AF","چاد","Chad"],"Indian/Comoro":["AF","کومور","Comoros"],"Africa/Brazzaville":["AF","کنگو (برازاویل)","Republic of the Congo"],"Africa/Malabo":["AF","گینه استوایی","Equatorial Guinea"],"Africa/Asmara":["AF","اریتره","Eritrea"],"Africa/Mbabane":["AF","اسواتینی","Eswatini"],"Africa/Libreville":["AF","گابن","Gabon"],"Africa/Banjul":["AF","گامبیا","Gambia"],"Africa/Conakry":["AF","گینه","Guinea"],"Africa/Bissau":["AF","گینه بیسائو","Guinea-Bissau"],"Africa/Maseru":["AF","لسوتو","Lesotho"],"Africa/Monrovia":["AF","لیبریا","Liberia"],"Indian/Antananarivo":["AF","ماداگاسکار","Madagascar"],"Africa/Blantyre":["AF","مالاوی","Malawi"],"Africa/Bamako":["AF","مالی","Mali"],"Africa/Nouakchott":["AF","موریتانی","Mauritania"],"Indian/Mauritius":["AF","موریس","Mauritius"],"Africa/Windhoek":["AF","نامیبیا","Namibia"],"Africa/Niamey":["AF","نیجر","Niger"],"Africa/Kigali":["AF","رواندا","Rwanda"],"Africa/Sao_Tome":["AF","سائوتومه و پرنسیپ","São Tomé and Príncipe"],"Indian/Mahe":["AF","سیشل","Seychelles"],"Africa/Freetown":["AF","سیرالئون","Sierra Leone"],"Africa/Juba":["AF","سودان جنوبی","South Sudan"],"Africa/Lome":["AF","توگو","Togo"],"Africa/Lusaka":["AF","زامبیا","Zambia"]};
@@ -63341,7 +63394,7 @@ var CONT = [["AS", "آسیا", "Asia"], ["EU", "اروپا", "Europe"], ["NA", "
         el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); toggleMenu(); });
         document.body.appendChild(el);
         color(); place(); paint(true); sync(true); tick();
-        try { new MutationObserver(colorSoon).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] }); new MutationObserver(colorSoon).observe(document.body, { attributes: true, attributeFilter: ["class", "style"] }); } catch (e) { }
+        try { new MutationObserver(colorSoon).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-mu-skin", "data-mu-theme", "data-nfs-theme"] }); new MutationObserver(colorSoon).observe(document.body, { attributes: true, attributeFilter: ["class", "style"] }); } catch (e) { }
         try { var W = Telegram.WebApp; ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged", "themeChanged"].forEach(function (n) { W.onEvent(n, function () { place(); colorSoon(); reposMenu(true); }); }); } catch (e) { }
         window.addEventListener("resize", function () { place(); colorSoon(); reposMenu(false); });
         window.addEventListener("online", function () { fails = 0; lastTry = 0; sync(true); });
