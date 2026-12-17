@@ -1977,6 +1977,209 @@ else
 // stays a single shared store.
 })(), window.__muFontSwapRestore = function () { var y = window.scrollY || window.pageYOffset || 0; requestAnimationFrame(function () { requestAnimationFrame(function () { window.scrollTo(0, y); }); }); };
 </script>
+<script id="mkPinLock">
+/* قفل ورود با رمز عددی (۴/۶/۸ رقم). فقط روی همین دستگاه و همین حساب ذخیره می‌شود. */
+(function () {
+    "use strict";
+    var KEY = "mk_pin_v1", FAIL = "mk_pin_fail", box = null, mode = "";
+    function get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+    function cfg() { var c = get(KEY); return c && c.h && [4, 6, 8].indexOf(c.n) > -1 ? c : null; }
+    function hash(pin, salt) {
+        var a = 2166136261, b = 5381, s = salt + ":" + pin, r, i;
+        for (r = 0; r < 500; r++) for (i = 0; i < s.length; i++) {
+            a = Math.imul(a ^ s.charCodeAt(i), 16777619); b = Math.imul(b, 33) ^ s.charCodeAt(i) ^ (a >>> 7);
+        }
+        return (a >>> 0).toString(16) + "." + (b >>> 0).toString(16);
+    }
+    function fa() {
+        var l = null;
+        try { l = localStorage.getItem("app_lang_v15"); } catch (e) { }
+        return l ? l === "fa" : /^(fa|prs|pes)\b/i.test(navigator.language || "fa");
+    }
+    function T(f, e) { return fa() ? f : e; }
+    function num(n) { return fa() ? String(n).replace(/\d/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[d]; }) : String(n); }
+
+    var css = document.createElement("style");
+    css.textContent = "html.mk-locked body,html.mk-locked body *{visibility:hidden!important}" +
+        "#mkPin{position:fixed;inset:0;z-index:2147483646;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:env(safe-area-inset-top,0) 16px env(safe-area-inset-bottom,0);background:linear-gradient(165deg,#014f79,#01324f,#012036 60%,#00121f);color:#e6fbff;font-family:Vazirmatn,Tahoma,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}" +
+        "#mkPin .in{margin:auto 0;display:flex;flex-direction:column;align-items:center;gap:18px;padding:16px 0;width:100%;max-width:300px;text-align:center}" +
+        "#mkPin h2{margin:0;font-size:19px}#mkPin p{margin:0;font-size:13px;line-height:1.9;color:#ade8f4;min-height:1.9em}" +
+        "#mkPin .dots{display:flex;gap:12px;direction:ltr}#mkPin .dots i{width:14px;height:14px;border-radius:50%;border:2px solid #ade8f4}#mkPin .dots i.on{background:#ade8f4}" +
+        "#mkPin .pad{display:grid;grid-template-columns:repeat(3,68px);gap:14px;direction:ltr}" +
+        "#mkPin button{height:68px;border-radius:50%;border:1px solid rgba(173,232,244,.35);background:rgba(173,232,244,.08);color:inherit;font:600 24px inherit;cursor:pointer;padding:0}" +
+        "#mkPin button:active{background:rgba(173,232,244,.3)}#mkPin .len button,#mkPin button.txt{height:auto;border-radius:12px;padding:12px;font-size:15px;width:100%}" +
+        "#mkPin .len{display:flex;flex-direction:column;gap:10px;width:100%}";
+    (document.head || document.documentElement).appendChild(css);
+
+    function close() {
+        if (!box) return;
+        box.remove(); box = null;
+        document.documentElement.classList.remove("mk-locked");
+        window.removeEventListener("keydown", onKey, true);
+    }
+    var press = null;
+    function onKey(e) {
+        e.stopPropagation(); e.preventDefault();
+        if (!press) return;
+        var d = e.key.replace(/[۰-۹٠-٩]/, function (c) { return c.charCodeAt(0) & 15; });
+        if (/^\d$/.test(d)) press(d); else if (e.key === "Backspace") press("del");
+    }
+    function shell() {
+        if (!box) {
+            box = document.createElement("div"); box.id = "mkPin"; box.setAttribute("role", "dialog");
+            document.documentElement.appendChild(box);
+            document.documentElement.classList.add("mk-locked");
+            window.addEventListener("keydown", onKey, true);
+            try { document.activeElement && document.activeElement.blur(); } catch (e) { }
+        }
+        box.dir = fa() ? "rtl" : "ltr"; press = null;
+        box.innerHTML = '<div class="in"><h2></h2><p aria-live="polite"></p></div>';
+        return box.firstChild;
+    }
+    function button(parent, text, fn, cls) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = text; b.className = cls || ""; b.onclick = fn;
+        parent.appendChild(b); return b;
+    }
+    /* صفحه‌ی وارد کردن n رقم؛ done(pin, say, clear) بعد از رقم آخر صدا زده می‌شود */
+    function keypad(title, n, note, done, cancel) {
+        var w = shell(), pin = "", busy = false, p = w.querySelector("p");
+        w.querySelector("h2").textContent = title; p.textContent = note || "";
+        var dots = document.createElement("div"), pad = document.createElement("div");
+        dots.className = "dots"; pad.className = "pad";
+        for (var i = 0; i < n; i++) dots.appendChild(document.createElement("i"));
+        w.appendChild(dots); w.appendChild(pad);
+        function paint() { [].forEach.call(dots.children, function (d, i) { d.className = i < pin.length ? "on" : ""; }); }
+        press = function (k) {
+            if (busy) return;
+            if (k === "del") pin = pin.slice(0, -1);
+            else if (pin.length < n) { pin += k; p.textContent = note || ""; }
+            paint();
+            if (pin.length === n) {
+                busy = true;
+                setTimeout(function () {
+                    done(pin, function (m) { p.textContent = m; }, function () { pin = ""; busy = false; paint(); });
+                }, 120);
+            }
+        };
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].forEach(function (k) {
+            var b = button(pad, k === "del" ? "⌫" : k && num(k), function () { press(k); });
+            if (!k) b.style.visibility = "hidden";
+        });
+        if (cancel) button(w, T("انصراف", "Cancel"), cancel, "txt");
+    }
+    /* رمز فعلی را می‌پرسد؛ بعد از ۵ بار اشتباه ۳۰ ثانیه قفل می‌شود */
+    function verify(title, ok, cancel) {
+        var c = cfg();
+        if (!c) return ok();
+        keypad(title, c.n, T("رمز " + num(c.n) + " رقمی را وارد کنید", "Enter your " + c.n + "-digit PIN"), function (pin, say, clear) {
+            var f = get(FAIL) || { c: 0, until: 0 }, left = Math.ceil((f.until - Date.now()) / 1000);
+            if (left > 0) { say(T(num(left) + " ثانیه صبر کنید", "Wait " + left + " seconds")); return clear(); }
+            if (hash(pin, c.s) === c.h) { localStorage.removeItem(FAIL); return ok(); }
+            f.c++;
+            if (f.c >= 5) f = { c: 0, until: Date.now() + 30000 };
+            localStorage.setItem(FAIL, JSON.stringify(f));
+            say(f.until > Date.now() ? T("۵ بار اشتباه؛ ۳۰ ثانیه صبر کنید", "5 wrong tries. Wait 30 seconds") : T("رمز اشتباه است", "Wrong PIN"));
+            clear();
+        }, cancel);
+    }
+    function back() {
+        close(); refresh();
+        try { window.MU_Lite && MU_Lite.openSettings && MU_Lite.openSettings(); } catch (e) { }
+    }
+    function create() {
+        var w = shell();
+        w.querySelector("h2").textContent = T("رمز چند رقمی باشد؟", "How many digits?");
+        w.querySelector("p").textContent = T("اگر رمز را فراموش کنید راه بازیابی ندارد. آن را جایی یادداشت کنید.", "A forgotten PIN cannot be recovered. Keep it somewhere safe.");
+        var l = document.createElement("div"); l.className = "len"; w.appendChild(l);
+        [4, 6, 8].forEach(function (n) {
+            button(l, T("پین " + num(n) + " رقمی", n + "-digit PIN"), function () { ask(n, ""); });
+        });
+        button(w, T("انصراف", "Cancel"), back, "txt");
+    }
+    function ask(n, note) {
+        keypad(T("رمز جدید " + num(n) + " رقمی", "New " + n + "-digit PIN"), n, note, function (first) {
+            keypad(T("تکرار رمز", "Repeat PIN"), n, "", function (again, say) {
+                if (again !== first) return ask(n, T("دو رمز یکسان نبودند؛ دوباره", "PINs did not match. Try again"));
+                var salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+                try {
+                    save({ n: n, s: salt, h: hash(again, salt), t: Date.now() });
+                } catch (e) { return say(T("ذخیره نشد؛ حافظه پر است", "Could not save: storage is full")); }
+                back();
+            }, back);
+        }, back);
+    }
+    function start(action) {
+        mode = "settings";
+        try { window.MK && MK.liteHost && MK.liteHost.closeDialog(); } catch (e) { }
+        if (action === "off") verify(T("خاموش کردن رمز", "Turn PIN off"), function () { save({ off: 1, t: Date.now() }); back(); }, back);
+        else verify(T("رمز فعلی", "Current PIN"), create, back);
+    }
+    function inner() {
+        var c = cfg(), b = function (a, t) { return '<button type="button" class="btn-main" style="margin:8px 0 0;margin-inline-end:8px;padding:8px 14px" onclick="MKPin.start(\'' + a + '\')">' + t + "</button>"; };
+        return '<div class="mu-set-text"><div class="mu-set-title">🔒 ' + T("رمز ورود", "Entry PIN") + '<span class="mu-set-badge">' + (c ? T("روشن، " + num(c.n) + " رقمی", "ON, " + c.n + " digits") : T("خاموش", "OFF")) + '</span></div><div class="mu-set-desc">' +
+            T("بعد از صفحه‌ی بارگذاری رمز خواسته می‌شود. با Telegram Cloud روی دستگاه‌های دیگرِ همین حساب هم اعمال می‌شود.", "Ask for a numeric PIN after the loading screen. Synced to your other devices through Telegram Cloud.") + "</div></div><div>" +
+            (c ? b("set", T("تغییر رمز", "Change PIN")) + b("off", T("خاموش کردن", "Turn off")) : b("set", T("تعیین رمز", "Set a PIN"))) + "</div>";
+    }
+    function refresh() { var r = document.getElementById("mkPinRow"); if (r) r.innerHTML = inner(); }
+    window.MKPin = {
+        start: start,
+        row: function () { return '<div class="mu-set-row" id="mkPinRow" style="flex-direction:column;align-items:stretch">' + inner() + "</div>"; }
+    };
+    /* همگام‌سازی با Telegram Cloud: نسخه‌ای که زمان (t) تازه‌تری دارد برنده است */
+    function cloud() {
+        try {
+            var w = window.Telegram && window.Telegram.WebApp;
+            return w && w.CloudStorage && w.isVersionAtLeast("6.9") ? w.CloudStorage : null;
+        } catch (e) { return null; }
+    }
+    function save(v) {
+        try { localStorage.removeItem(FAIL); } catch (e) { }
+        localStorage.setItem(KEY, JSON.stringify(v));
+        push(v);
+    }
+    function push(v) { try { var c = cloud(); c && c.setItem(KEY, JSON.stringify(v), function () { }); } catch (e) { } }
+    function lock() { mode = "lock"; verify("Notes", function () { mode = ""; close(); }); }
+    function apply(remote) {
+        var local = get(KEY);
+        if (remote && (!local || (remote.t || 0) > (local.t || 0))) {
+            var changed = (local && local.h) !== remote.h;
+            localStorage.setItem(KEY, JSON.stringify(remote));
+            refresh();
+            if (!changed) return;
+            localStorage.removeItem(FAIL);
+            if (remote.h && (!box || mode === "lock" || mode === "wait")) lock();
+            else if (!remote.h && mode === "lock") { mode = ""; close(); }
+        } else if (local && (local.h || local.t) && (!remote || local.t > (remote.t || 0))) {
+            if (!local.t) { local.t = Date.now(); localStorage.setItem(KEY, JSON.stringify(local)); }
+            push(local);
+        } else if (!local && !remote) localStorage.setItem(KEY, '{"off":1,"t":0}');
+    }
+    function release() { if (mode === "wait") { mode = ""; close(); } }
+    function sync(tries) {
+        var c = cloud();
+        if (!c) { if (tries > 0) setTimeout(function () { sync(tries - 1); }, 100); return; }
+        try {
+            c.getItem(KEY, function (err, v) {
+                if (!err) { try { apply(v ? JSON.parse(v) : null); } catch (e) { } }
+                release();
+            });
+        } catch (e) { release(); }
+    }
+    var inTg = /tgWebApp(Data|Version|Platform)=/.test(location.hash + location.search);
+    try { inTg = inTg || !!sessionStorage.getItem("__telegram__initParams"); } catch (e) { }
+    if (cfg()) lock();
+    else if (inTg && !get(KEY)) {
+        /* اولین اجرا روی این دستگاه: تا جواب Cloud برسد محتوا پنهان می‌ماند (حداکثر ۶ ثانیه) */
+        mode = "wait";
+        shell().querySelector("p").textContent = T("در حال بررسی رمز ورود…", "Checking entry PIN…");
+        setTimeout(release, 6000);
+    }
+    sync(100);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) sync(0); });
+})();
+</script>
+
     <noscript>
             <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=Orbitron:wght@700&family=Cinzel:wght@700&family=Share+Tech+Mono&family=Creepster&family=Poller+One&family=Dancing+Script:wght@700&family=Quicksand:wght@500;700&family=Pacifico&family=Lalezar&display=swap">
     </noscript>
@@ -24435,7 +24638,7 @@ async function mkCloudKeyScan() {
     try { const o = window.__mkOps, own = o && o.devId || localStorage.getItem("mk_dev_id_v1"); own && live.add(own); } catch { }
     const lsLive = new Set; try { const m = metaRaw ? JSON.parse(metaRaw) : null; m && (m.ns === "a" || m.ns === "b") && m.n && cloudListKeys(m.ns, m.n).forEach(k => lsLive.add(k)); } catch { }
     let lsBusy = !1; try { lsBusy = !!__cloudListPending; } catch { }
-    const hasAuto = idx.some(e => e && e.kind === "auto"), core = { mk_idx: 1, mk_cfg: 1, mk_ls_meta: 1, mk_o_reg: 1 };
+    const hasAuto = idx.some(e => e && e.kind === "auto"), core = { mk_idx: 1, mk_cfg: 1, mk_ls_meta: 1, mk_o_reg: 1, mk_pin_v1: 1, mk_pin_fail: 1 };
     const g = { stray: [], ops: [], ls: [], legacy: [], probe: [], unknown: [], foreign: 0 }, dead = new Set; let m;
     for (const k of all) {
         if (typeof k != "string") continue;
@@ -38609,7 +38812,7 @@ function initZoomWatch() { syncMode(), initSoftPinch(), zoomWatchDone || (zoomWa
         catch { }
     }
 }
-catch { } } function gearSvg() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'; } function closeBtn() { return '<button class="btn-main" onclick="MK.liteHost.closeDialog()" aria-label="' + (isFa() ? "بستن" : "Close") + '">✕</button>'; } function openSettings() { var fa = isFa(), card = document.getElementById("advancedCard"), skinRow = '<div class="mu-set-row" style="flex-direction:column;align-items:stretch"><div class="mu-set-text"><div class="mu-set-title">' + (fa ? "تم ورژن جدید" : "New version theme") + '</div><div class="mu-set-desc">' + (fa ? "یکی از تم‌های برنامه را انتخاب کنید. با زدن دکمه روز/شب در صفحه یادداشت‌ها دوباره به حالت روز و شب برمی‌گردد." : "Pick one of the app themes. Tapping the day / night button on the Notes page goes back to plain day / night.") + "</div></div>" + (MK.nfsSkin ? MK.nfsSkin.chipsHtml(fa) : "") + "</div>"; MK.liteHost.showDialog('<div class="advanced-head"><h3>' + (fa ? "تنظیمات" : "Settings") + "</h3>" + closeBtn() + "</div>" + skinRow + '<div class="mu-set-row" style="flex-direction:column;align-items:stretch"><div class="mu-set-text"><div class="mu-set-title">زبان / Language</div><div class="mu-set-desc"><div dir="rtl" style="text-align:right">زبان برنامه را انتخاب کنید.</div><div dir="ltr" style="text-align:left">Choose the app language.</div></div></div><div class="mu-vs-seg" id="muLangSeg" role="group" aria-label="زبان / Language">' + [["fa", "فارسی (Persian)"], ["en", "English (انگلیسی)"]].map(function (o) { return '<button type="button" class="mu-vs-opt" data-lang="' + o[0] + '" aria-pressed="' + ((fa ? "fa" : "en") === o[0] ? "true" : "false") + `" onclick="MU_Lite.setLang('` + o[0] + `')">` + o[1] + "</button>"; }).join("") + '</div></div><div class="mu-set-row"><div class="mu-set-text"><div class="mu-set-title">' + (fa ? "زوم صفحه" : "Page zoom") + '<span class="mu-set-badge" id="muZoomBadge">' + (zoomOn() ? fa ? "روشن" : "ON" : fa ? "خاموش" : "OFF") + '</span></div><div class="mu-set-desc">' + (fa ? "وقتی روشن باشد می‌توانید با دو انگشت روی صفحه زوم کنید (از 100% تا 5 برابر). پیش‌فرض: در تلگرام خاموش، در بقیه‌ی جاها روشن. «شبکه دانش» همیشه زوم مخصوص خودش را دارد و به این گزینه وابسته نیست. داخل تلگرام هم کار می‌کند." : "When on, you can pinch-zoom the page (100% up to 5x). Default: off in Telegram, on elsewhere. The Knowledge Graph always has its own zoom and does not depend on this option. Works inside Telegram too.") + '</div><button type="button" class="btn-main" id="muZoomReset" style="margin-top:8px;font-size:11px;padding:6px 12px;' + (zoomOn() ? "" : "display:none") + '" onclick="MU_Lite.resetZoom()">↺ ' + (fa ? "بازنشانی زوم (100%)" : "Reset zoom (100%)") + '</button></div><button type="button" class="mu-switch" id="muZoomSwitch" role="switch" aria-checked="' + (zoomOn() ? "true" : "false") + '" aria-label="' + (fa ? "زوم صفحه" : "Page zoom") + '" onclick="MU_Lite.toggleZoom()"></button></div><div class="mu-set-row" style="flex-direction:column;align-items:stretch"><div class="mu-set-text"><div class="mu-set-title">' + (fa ? "سبک کادر نمایش یادداشت" : "Note viewer style") + '</div><div class="mu-set-desc">' + (fa ? "با «نمایش یادداشت» هر بار بپرسد، یا همیشه با یک سبک ثابت باز شود." : "Ask each time you press “View note”, or always open with one fixed style.") + '</div></div><div class="mu-vs-seg" id="muViewerStyleSeg" role="group">' + [["ocean", fa ? "ساده" : "Simple"], ["retro", fa ? "ویندوز 95" : "Windows 95"], ["ask", fa ? "انتخاب هر بار (پیش‌فرض)" : "Ask each time (default)"]].map(function (o) { return '<button type="button" class="mu-vs-opt" data-vs="' + o[0] + '" aria-pressed="' + (window.mu_getViewerStyle && window.mu_getViewerStyle() === o[0] ? "true" : "false") + `" onclick="MU_Lite.setViewerStyle('` + o[0] + `')">` + o[1] + "</button>"; }).join("") + "</div></div>" + (window.MU_NDot ? MU_NDot.html(fa) : "") + (window.MK_Bio ? MK_Bio.settingsHtml(fa) : "") + (window.MU_Eco ? MU_Eco.html(fa, ["all", "viewer"]) : "") + (window.mu_imgOptRowHtml ? mu_imgOptRowHtml(fa) : "") + (window.mk_expMediaRowHtml ? mk_expMediaRowHtml(fa) : "") + (window.mk_mediaFeatureRowHtml ? mk_mediaFeatureRowHtml(fa) : "") + (window.MK_EdFade ? MK_EdFade.html(fa) : "") + (window.MU_TgClock ? MU_TgClock.html(fa) : "") + (window.MU_NfsToolbar ? MU_NfsToolbar.html(fa) : "") + (window.MU_ResetSettings ? MU_ResetSettings.html(fa) : "") + "<div class='mu-morse-line' dir='ltr' role='img' aria-label='MARKHIN' style='flex:none;min-height:13px;display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden;margin:20px 0 8px;font:700 14px/1 monospace;opacity:.55;-webkit-user-select:none;user-select:none;pointer-events:none'><span style='letter-spacing:4px'>\u2014\u2014</span><span style='letter-spacing:4px'>\u2022\u2014</span><span style='letter-spacing:4px'>\u2022\u2014\u2022</span><span style='letter-spacing:4px'>\u2014\u2022\u2014</span><span style='letter-spacing:4px'>\u2022\u2022\u2022\u2022</span><span style='letter-spacing:4px'>\u2022\u2022</span><span style='letter-spacing:4px'>\u2014\u2022</span></div>"), card && card.classList.remove("kg-wide"); } window.MU_Lite = { openSettings: openSettings, setZoom: function (on) { return setZoomState(on); }, toggleZoom: function () { return setZoomState(!zoomOn()); }, resetZoom: function () { resetZoom(); }, getZoomScale: pageScale, isZoomOn: zoomOn, setLang: function (l) { try {
+catch { } } function gearSvg() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'; } function closeBtn() { return '<button class="btn-main" onclick="MK.liteHost.closeDialog()" aria-label="' + (isFa() ? "بستن" : "Close") + '">✕</button>'; } function openSettings() { var fa = isFa(), card = document.getElementById("advancedCard"), skinRow = '<div class="mu-set-row" style="flex-direction:column;align-items:stretch"><div class="mu-set-text"><div class="mu-set-title">' + (fa ? "تم ورژن جدید" : "New version theme") + '</div><div class="mu-set-desc">' + (fa ? "یکی از تم‌های برنامه را انتخاب کنید. با زدن دکمه روز/شب در صفحه یادداشت‌ها دوباره به حالت روز و شب برمی‌گردد." : "Pick one of the app themes. Tapping the day / night button on the Notes page goes back to plain day / night.") + "</div></div>" + (MK.nfsSkin ? MK.nfsSkin.chipsHtml(fa) : "") + "</div>"; MK.liteHost.showDialog('<div class="advanced-head"><h3>' + (fa ? "تنظیمات" : "Settings") + "</h3>" + closeBtn() + "</div>" + skinRow + (window.MKPin ? MKPin.row() : "") + '<div class="mu-set-row" style="flex-direction:column;align-items:stretch"><div class="mu-set-text"><div class="mu-set-title">زبان / Language</div><div class="mu-set-desc"><div dir="rtl" style="text-align:right">زبان برنامه را انتخاب کنید.</div><div dir="ltr" style="text-align:left">Choose the app language.</div></div></div><div class="mu-vs-seg" id="muLangSeg" role="group" aria-label="زبان / Language">' + [["fa", "فارسی (Persian)"], ["en", "English (انگلیسی)"]].map(function (o) { return '<button type="button" class="mu-vs-opt" data-lang="' + o[0] + '" aria-pressed="' + ((fa ? "fa" : "en") === o[0] ? "true" : "false") + `" onclick="MU_Lite.setLang('` + o[0] + `')">` + o[1] + "</button>"; }).join("") + '</div></div><div class="mu-set-row"><div class="mu-set-text"><div class="mu-set-title">' + (fa ? "زوم صفحه" : "Page zoom") + '<span class="mu-set-badge" id="muZoomBadge">' + (zoomOn() ? fa ? "روشن" : "ON" : fa ? "خاموش" : "OFF") + '</span></div><div class="mu-set-desc">' + (fa ? "وقتی روشن باشد می‌توانید با دو انگشت روی صفحه زوم کنید (از 100% تا 5 برابر). پیش‌فرض: در تلگرام خاموش، در بقیه‌ی جاها روشن. «شبکه دانش» همیشه زوم مخصوص خودش را دارد و به این گزینه وابسته نیست. داخل تلگرام هم کار می‌کند." : "When on, you can pinch-zoom the page (100% up to 5x). Default: off in Telegram, on elsewhere. The Knowledge Graph always has its own zoom and does not depend on this option. Works inside Telegram too.") + '</div><button type="button" class="btn-main" id="muZoomReset" style="margin-top:8px;font-size:11px;padding:6px 12px;' + (zoomOn() ? "" : "display:none") + '" onclick="MU_Lite.resetZoom()">↺ ' + (fa ? "بازنشانی زوم (100%)" : "Reset zoom (100%)") + '</button></div><button type="button" class="mu-switch" id="muZoomSwitch" role="switch" aria-checked="' + (zoomOn() ? "true" : "false") + '" aria-label="' + (fa ? "زوم صفحه" : "Page zoom") + '" onclick="MU_Lite.toggleZoom()"></button></div><div class="mu-set-row" style="flex-direction:column;align-items:stretch"><div class="mu-set-text"><div class="mu-set-title">' + (fa ? "سبک کادر نمایش یادداشت" : "Note viewer style") + '</div><div class="mu-set-desc">' + (fa ? "با «نمایش یادداشت» هر بار بپرسد، یا همیشه با یک سبک ثابت باز شود." : "Ask each time you press “View note”, or always open with one fixed style.") + '</div></div><div class="mu-vs-seg" id="muViewerStyleSeg" role="group">' + [["ocean", fa ? "ساده" : "Simple"], ["retro", fa ? "ویندوز 95" : "Windows 95"], ["ask", fa ? "انتخاب هر بار (پیش‌فرض)" : "Ask each time (default)"]].map(function (o) { return '<button type="button" class="mu-vs-opt" data-vs="' + o[0] + '" aria-pressed="' + (window.mu_getViewerStyle && window.mu_getViewerStyle() === o[0] ? "true" : "false") + `" onclick="MU_Lite.setViewerStyle('` + o[0] + `')">` + o[1] + "</button>"; }).join("") + "</div></div>" + (window.MU_NDot ? MU_NDot.html(fa) : "") + (window.MK_Bio ? MK_Bio.settingsHtml(fa) : "") + (window.MU_Eco ? MU_Eco.html(fa, ["all", "viewer"]) : "") + (window.mu_imgOptRowHtml ? mu_imgOptRowHtml(fa) : "") + (window.mk_expMediaRowHtml ? mk_expMediaRowHtml(fa) : "") + (window.mk_mediaFeatureRowHtml ? mk_mediaFeatureRowHtml(fa) : "") + (window.MK_EdFade ? MK_EdFade.html(fa) : "") + (window.MU_TgClock ? MU_TgClock.html(fa) : "") + (window.MU_NfsToolbar ? MU_NfsToolbar.html(fa) : "") + (window.MU_ResetSettings ? MU_ResetSettings.html(fa) : "") + "<div class='mu-morse-line' dir='ltr' role='img' aria-label='MARKHIN' style='flex:none;min-height:13px;display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden;margin:20px 0 8px;font:700 14px/1 monospace;opacity:.55;-webkit-user-select:none;user-select:none;pointer-events:none'><span style='letter-spacing:4px'>\u2014\u2014</span><span style='letter-spacing:4px'>\u2022\u2014</span><span style='letter-spacing:4px'>\u2022\u2014\u2022</span><span style='letter-spacing:4px'>\u2014\u2022\u2014</span><span style='letter-spacing:4px'>\u2022\u2022\u2022\u2022</span><span style='letter-spacing:4px'>\u2022\u2022</span><span style='letter-spacing:4px'>\u2014\u2022</span></div>"), card && card.classList.remove("kg-wide"); } window.MU_Lite = { openSettings: openSettings, setZoom: function (on) { return setZoomState(on); }, toggleZoom: function () { return setZoomState(!zoomOn()); }, resetZoom: function () { resetZoom(); }, getZoomScale: pageScale, isZoomOn: zoomOn, setLang: function (l) { try {
         if (MK.liteHost.lang() === l)
             return;
     }
@@ -57139,11 +57342,86 @@ html body #contentsContainer .mxe .mc-title-input{opacity:.8!important}</style>
   function actCopy() { var t = selText(); if (!t) return; var ok = false; try { ok = D.execCommand("copy"); } catch (e) { } ok ? 0 : writeClip(t); }
   function actCut() { var t = selText(); if (!t) return; setTimeout(hide, 60); quiet(function () { cutNow(t); }); }
   function cutNow(t) { var ok = false; try { ok = D.execCommand("cut"); } catch (e) { } if (ok) return; writeClip(t).then(function () { restore(); try { D.execCommand("delete"); } catch (e) { } }); }
+  // ---- Paste: try every route the WebView allows, then fall back to a small "paste here" box ----
+  function pasteInsert(t, snap) {
+    if (!t) return;
+    quiet(function () {
+      try {
+        if (snap && snap.tb && snap.tb.isConnected && snap.my) {
+          ctx = snap.ctx || ctx;
+          snap.tb.focus({ preventScroll: true });
+          if (snap.tit) { snap.tb.setSelectionRange(snap.my.s, snap.my.e); }
+          else { var s = window.getSelection(); s.removeAllRanges(); s.addRange(snap.my.cloneRange ? snap.my.cloneRange() : snap.my); }
+        } else { restore(true); }
+        if (!(snap && snap.tit) && window.mkBigPaste && window.mkBigPaste.paste(t)) return;
+        D.execCommand("insertText", false, t);
+      } catch (e) { }
+    });
+  }
+  function askPaste(snap) {
+    var f = fa(), old = D.getElementById("mkPasteAsk"); if (old) old.remove();
+    var dark = /dark/i.test(D.body.className + " " + D.documentElement.className);
+    var ov = D.createElement("div"); ov.id = "mkPasteAsk";
+    ov.style.cssText = "position:fixed;inset:0;z-index:2147483600;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px;box-sizing:border-box;font-family:inherit";
+    ov.dir = f ? "rtl" : "ltr";
+    var bg = dark ? "#1f2024" : "#fff", fg = dark ? "#f2f2f2" : "#16181d", bd = dark ? "#3a3b42" : "#d5d8de", sub = dark ? "#a9acb4" : "#5b6270";
+    ov.innerHTML = '<div style="width:min(94vw,430px);background:' + bg + ';color:' + fg + ';border-radius:20px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35)">' +
+      '<div style="font-weight:800;font-size:16px;margin-bottom:6px">' + (f ? "چسباندن متن" : "Paste text") + '</div>' +
+      '<div style="font-size:12.5px;line-height:1.8;color:' + sub + ';margin-bottom:10px">' + (f ? "اجازه‌ی خواندن مستقیم کلیپ‌بورد داده نشد. داخل کادر زیر نگه دارید و «چسباندن» را بزنید (یا گزینه‌ی کلیپ‌بورد بالای کیبورد را لمس کنید)؛ متن خودکار در یادداشت درج می‌شود." : "Direct clipboard access was blocked. Long-press in the box below and tap Paste (or tap the clipboard chip above the keyboard); the text is inserted automatically.") + '</div>' +
+      '<textarea rows="4" style="width:100%;box-sizing:border-box;border:1.5px solid ' + bd + ';border-radius:12px;padding:10px;font:inherit;font-size:15px;background:transparent;color:inherit;resize:none;outline:none;unicode-bidi:plaintext" placeholder="' + (f ? "اینجا نگه دارید و «چسباندن» را بزنید…" : "Long-press here and choose Paste…") + '"></textarea>' +
+      '<div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">' +
+      '<button type="button" data-a="x" style="border:1px solid ' + bd + ';background:transparent;color:inherit;border-radius:12px;padding:9px 18px;font:inherit;font-weight:600">' + (f ? "لغو" : "Cancel") + '</button>' +
+      '<button type="button" data-a="ok" style="border:0;background:#3b82f6;color:#fff;border-radius:12px;padding:9px 22px;font:inherit;font-weight:700">' + (f ? "درج" : "Insert") + '</button></div></div>';
+    D.body.appendChild(ov);
+    var ta = ov.querySelector("textarea"), closed = false, EV = ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend"];
+    function close(text) {
+      if (closed) return; closed = true;
+      EV.forEach(function (ev) { window.removeEventListener(ev, trap, true); });
+      ov.remove();
+      if (text) setTimeout(function () { pasteInsert(text, snap); }, 60);
+    }
+    function trap(e) {
+      if (!ov.contains(e.target)) return;
+      e.stopPropagation(); e.stopImmediatePropagation();
+      if (e.type !== "click") return;
+      var b = e.target.closest("button[data-a]");
+      if (b) { e.preventDefault(); close(b.getAttribute("data-a") === "ok" ? ta.value : ""); return; }
+      if (e.target === ov) close("");
+    }
+    EV.forEach(function (ev) { window.addEventListener(ev, trap, true); });
+    ta.addEventListener("paste", function (e) {
+      var cd = e.clipboardData || window.clipboardData, t = cd && cd.getData ? (cd.getData("text/plain") || cd.getData("Text")) : "";
+      if (t) { e.preventDefault(); close(t); }
+    });
+    ta.addEventListener("input", function () { var v = ta.value; setTimeout(function () { if (!closed && v && ta.value === v) close(v); }, 120); });
+    setTimeout(function () { try { ta.focus(); } catch (e) { } }, 80);
+  }
   function actPaste() {
     var T = L(); restore(); setTimeout(hide, 60);
+    var snap = { ctx: ctx, tb: ctx && ctx.tb, tit: !!(ctx && ctx.title), my: saved && (ctx && ctx.title ? { s: saved.s, e: saved.e } : (saved.cloneRange ? saved.cloneRange() : null)) };
+    var settled = false;
+    function got(t) { if (settled) return; settled = true; t ? pasteInsert(t, snap) : 0; }
+    function lastResort() {
+      if (settled) return;
+      var ok = false; try { restore(true); ok = D.execCommand("paste"); } catch (e) { }
+      if (ok) { settled = true; return; }
+      settled = true; askPaste(snap);
+    }
+    function viaTelegram() {
+      var tg = window.Telegram && window.Telegram.WebApp, done = false;
+      if (!tg || typeof tg.readTextFromClipboard !== "function") return lastResort();
+      var tm = setTimeout(function () { if (!done) { done = true; lastResort(); } }, 1500);
+      try {
+        tg.readTextFromClipboard(function (t) {
+          if (done) return; done = true; clearTimeout(tm);
+          typeof t === "string" ? got(t) : lastResort();
+        });
+      } catch (e) { clearTimeout(tm); done || (done = true, lastResort()); }
+    }
     if (navigator.clipboard && navigator.clipboard.readText) {
-      navigator.clipboard.readText().then(function (t) { if (!t) return; quiet(function () { restore(true); try { if (window.mkBigPaste && window.mkBigPaste.paste(t)) return; D.execCommand("insertText", false, t); } catch (e) { } }); }, function () { toast(T.noPaste); });
-    } else { var ok = false; try { ok = D.execCommand("paste"); } catch (e) { } ok || toast(T.noPaste); }
+      var p; try { p = navigator.clipboard.readText(); } catch (e) { return viaTelegram(); }
+      p.then(function (t) { got(t); }, viaTelegram);
+    } else viaTelegram();
   }
   function actAll() { if (!ctx) return; ctx.caret = false; bar.classList.remove("cmode"); if (ctx.title) { var ti = ctx.tb; restore(); try { ti.setSelectionRange(0, ti.value.length); } catch (e) { } saved = { s: 0, e: ti.value.length }; ctx.s = 0; ctx.e = ti.value.length; lastKey = ""; setTimeout(place, 30); return; } restore(); var s = window.getSelection(), r = D.createRange(); r.selectNodeContents(ctx.tb); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); lastKey = ""; setTimeout(function () { var c = current(); c && (ctx = c, saved = c.range.cloneRange(), place()); }, 30); }
   function actTr(btn) {
