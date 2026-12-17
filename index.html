@@ -1665,7 +1665,7 @@ html.mk-tg button,html.mk-tg a,html.mk-tg [role=button],html.mk-tg .note-btn-wra
     if (!(tg || coarse) || w.__MU_HOST)
         return;
     var mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0, low = !0;
-    function mode() { var m = ls(LS); return m === "lite" || m === "mid" || m === "off" ? m : "auto"; }
+    function mode() { var m = ls(LS); return m === "lite" || m === "mid" || m === "off" ? m : "mid"; } /* default: Lite mode OFF (the user can turn it on in Settings) */
     function apply() {
         var m = mode(), lite = m === "lite" || m === "auto" && (low || ls(LA) === "lite");
         root.classList.toggle("mk-tg", m !== "off");
@@ -1981,12 +1981,15 @@ else
 })(), window.__muFontSwapRestore = function () { var y = window.scrollY || window.pageYOffset || 0; requestAnimationFrame(function () { requestAnimationFrame(function () { window.scrollTo(0, y); }); }); };
 </script>
 <script id="mkPinLock">
-/* قفل ورود با رمز عددی (۴/۶/۸ رقم). فقط روی همین دستگاه و همین حساب ذخیره می‌شود. */
+/* قفل ورود با رمز عددی (۴/۶/۸ رقم). رمز به‌طور پیش‌فرض همگام است (قابل خاموش‌کردن)؛ اثر انگشت فقط روی همین دستگاه. */
 (function () {
     "use strict";
-    var KEY = "mk_pin_v1", FAIL = "mk_pin_fail", box = null, mode = "";
+    var KEY = "mk_pin_v1", KEYL = "mk_pin_local_v1", MODE = "mk_pin_sync", BKEY = "mk_bio_v1", FAIL = "mk_pin_fail", box = null, mode = "", bioKind;
+    /* رمز همیشه بین دستگاه‌ها همگام است (KEY + Telegram Cloud). اثر انگشت فقط روی همین دستگاه است و هرگز همگام نمی‌شود. */
+    function isSync() { return true; }
+    function ak() { return KEY; }
     function get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
-    function cfg() { var c = get(KEY); return c && c.h && [4, 6, 8].indexOf(c.n) > -1 ? c : null; }
+    function cfg() { var c = get(ak()); return c && c.h && [4, 6, 8].indexOf(c.n) > -1 ? c : null; }
     function hash(pin, salt) {
         var a = 2166136261, b = 5381, s = salt + ":" + pin, r, i;
         for (r = 0; r < 500; r++) for (i = 0; i < s.length; i++) {
@@ -2045,7 +2048,7 @@ else
         parent.appendChild(b); return b;
     }
     /* صفحه‌ی وارد کردن n رقم؛ done(pin, say, clear) بعد از رقم آخر صدا زده می‌شود */
-    function keypad(title, n, note, done, cancel) {
+    function keypad(title, n, note, done, cancel, bio) {
         var w = shell(), pin = "", busy = false, p = w.querySelector("p");
         w.querySelector("h2").textContent = title; p.textContent = note || "";
         var dots = document.createElement("div"), pad = document.createElement("div");
@@ -2069,10 +2072,14 @@ else
             var b = button(pad, k === "del" ? "⌫" : k && num(k), function () { press(k); });
             if (!k) b.style.visibility = "hidden";
         });
+        if (bio) button(w, T("👆 ورود با اثر انگشت", "👆 Use fingerprint"), function () {
+            if (busy) return; busy = true;
+            bioAuth(function () { try { localStorage.removeItem(FAIL); } catch (e) { } bio(); }, function (m) { busy = false; p.textContent = m; });
+        }, "txt");
         if (cancel) button(w, T("انصراف", "Cancel"), cancel, "txt");
     }
     /* رمز فعلی را می‌پرسد؛ بعد از ۵ بار اشتباه ۳۰ ثانیه قفل می‌شود */
-    function verify(title, ok, cancel) {
+    function verify(title, ok, cancel, withBio) {
         var c = cfg();
         if (!c) return ok();
         keypad(title, c.n, T("رمز " + num(c.n) + " رقمی را وارد کنید", "Enter your " + c.n + "-digit PIN"), function (pin, say, clear) {
@@ -2084,7 +2091,7 @@ else
             localStorage.setItem(FAIL, JSON.stringify(f));
             say(f.until > Date.now() ? T("۵ بار اشتباه؛ ۳۰ ثانیه صبر کنید", "5 wrong tries. Wait 30 seconds") : T("رمز اشتباه است", "Wrong PIN"));
             clear();
-        }, cancel);
+        }, cancel, withBio && bioRec() ? ok : null);
     }
     function back() {
         close(); refresh();
@@ -2108,26 +2115,129 @@ else
                 try {
                     save({ n: n, s: salt, h: hash(again, salt), t: Date.now() });
                 } catch (e) { return say(T("ذخیره نشد؛ حافظه پر است", "Could not save: storage is full")); }
-                back();
+                offerBio();
             }, back);
         }, back);
+    }
+    function offerBio() {
+        bioCheck(function (k) {
+            if (!k) return back();
+            var w = shell();
+            w.querySelector("h2").textContent = T("اثر انگشت هم فعال شود؟", "Enable fingerprint too?");
+            w.querySelector("p").textContent = T("اثر انگشت فقط روی همین دستگاه ذخیره می‌شود و همگام نمی‌شود. همیشه می‌توانید با رمز وارد شوید.", "The fingerprint stays on this device only and is never synced. You can always enter with the PIN.");
+            var l = document.createElement("div"); l.className = "len"; w.appendChild(l);
+            button(l, T("👆 فعال کردن اثر انگشت", "👆 Enable fingerprint"), function () {
+                bioEnroll(back, function (m) { w.querySelector("p").textContent = m; });
+            });
+            button(l, T("فقط با رمز", "PIN only"), back);
+        });
+    }
+    /* ---------- اثر انگشت (فقط همین دستگاه) ---------- */
+    function once(f) { var d = false; return function () { if (d) return; d = true; f.apply(null, arguments); }; }
+    function tgBio() {
+        try { var w = window.Telegram && window.Telegram.WebApp; return w && w.BiometricManager && w.isVersionAtLeast && w.isVersionAtLeast("7.2") ? w.BiometricManager : null; } catch (e) { return null; }
+    }
+    function tgReady(cb) {
+        var m = tgBio(); cb = once(cb);
+        if (!m) return cb(null);
+        if (m.isInited) return cb(m);
+        try { m.init(function () { cb(m); }); setTimeout(function () { cb(m.isInited ? m : null); }, 3000); } catch (e) { cb(null); }
+    }
+    function waOk(cb) {
+        cb = once(cb);
+        try {
+            if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return cb(false);
+            PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function (v) { cb(!!v); }, function () { cb(false); });
+            setTimeout(function () { cb(false); }, 3000);
+        } catch (e) { cb(false); }
+    }
+    function bioCheck(cb) {
+        tgReady(function (m) {
+            if (m && m.isBiometricAvailable) return cb("tg");
+            waOk(function (ok) { cb(ok ? "wa" : null); });
+        });
+    }
+    function bioRec() {
+        var r = get(BKEY), c = cfg();
+        /* اگر رمز عوض شده باشد، اثر انگشت قبلی دیگر معتبر نیست */
+        return r && c && r.h === c.h && (r.k === "tg" || r.k === "wa") ? r : null;
+    }
+    function b64(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+    function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+    function rnd(n) { var u = new Uint8Array(n); crypto.getRandomValues(u); return u; }
+    function bioEnroll(ok, fail) {
+        var c = cfg(); if (!c) return fail("");
+        bioCheck(function (k) {
+            var reason = T("فعال‌سازی ورود با اثر انگشت", "Enable fingerprint sign-in");
+            function done(kind, id) { try { localStorage.setItem(BKEY, JSON.stringify({ k: kind, h: c.h, id: id || "", t: Date.now() })); } catch (e) { return fail(T("ذخیره نشد", "Could not save")); } ok(); }
+            if (k === "tg") {
+                var m = tgBio();
+                return m.requestAccess({ reason: reason }, function (granted) {
+                    if (!granted) return fail(T("دسترسی اثر انگشت داده نشد. از تنظیمات تلگرام برای این برنامه فعالش کنید.", "Fingerprint access was not granted. Allow it for this app in Telegram settings."));
+                    m.updateBiometricToken(b64(rnd(24)), function (upd) { upd ? done("tg") : fail(T("فعال‌سازی انجام نشد", "Could not enable")); });
+                });
+            }
+            if (k === "wa") {
+                return navigator.credentials.create({ publicKey: {
+                    challenge: rnd(32), rp: { name: "Markhin Notes" },
+                    user: { id: rnd(16), name: "notes", displayName: "Notes" },
+                    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+                    authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+                    timeout: 60000, attestation: "none" } })
+                    .then(function (cr) { done("wa", b64(new Uint8Array(cr.rawId))); }, function () { fail(T("اثر انگشت تأیید نشد", "Fingerprint was not confirmed")); });
+            }
+            fail(T("این دستگاه اثر انگشت را پشتیبانی نمی‌کند", "This device does not support fingerprint"));
+        });
+    }
+    function bioAuth(ok, fail) {
+        var r = bioRec(); if (!r) return fail(T("اثر انگشت فعال نیست", "Fingerprint is not enabled"));
+        var bad = function () { fail(T("اثر انگشت تأیید نشد؛ با رمز وارد شوید", "Fingerprint failed. Use your PIN")); };
+        if (r.k === "tg") {
+            return tgReady(function (m) {
+                if (!m || !m.isAccessGranted || !m.isBiometricTokenSaved) return bad();
+                m.authenticate({ reason: T("ورود به یادداشت‌ها", "Unlock notes") }, function (good, token) { good && token ? ok() : bad(); });
+            });
+        }
+        try {
+            navigator.credentials.get({ publicKey: { challenge: rnd(32), userVerification: "required", timeout: 60000,
+                allowCredentials: [{ type: "public-key", id: unb64(r.id), transports: ["internal"] }] } })
+                .then(function (a) { a ? ok() : bad(); }, bad);
+        } catch (e) { bad(); }
+    }
+    function bioOff() {
+        var r = get(BKEY);
+        try { if (r && r.k === "tg") { var m = tgBio(); m && m.updateBiometricToken("", function () { }); } } catch (e) { }
+        try { localStorage.removeItem(BKEY); } catch (e) { }
     }
     function start(action) {
         mode = "settings";
         try { window.MK && MK.liteHost && MK.liteHost.closeDialog(); } catch (e) { }
-        if (action === "off") verify(T("خاموش کردن رمز", "Turn PIN off"), function () { save({ off: 1, t: Date.now() }); back(); }, back);
+        if (action === "off") verify(T("خاموش کردن رمز", "Turn PIN off"), function () { bioOff(); save({ off: 1, t: Date.now() }); back(); }, back);
+        else if (action === "bio") {
+            if (bioRec()) verify(T("غیرفعال کردن اثر انگشت", "Disable fingerprint"), function () { bioOff(); back(); }, back);
+            else verify(T("رمز فعلی", "Current PIN"), function () {
+                bioEnroll(back, function (m) { var w = shell(); w.querySelector("h2").textContent = T("اثر انگشت", "Fingerprint"); w.querySelector("p").textContent = m; button(w, T("بازگشت", "Back"), back, "txt"); });
+            }, back);
+        }
         else verify(T("رمز فعلی", "Current PIN"), create, back);
     }
     function inner() {
-        var c = cfg(), b = function (a, t) { return '<button type="button" class="btn-main" style="margin:8px 0 0;margin-inline-end:8px;padding:8px 14px" onclick="MKPin.start(\'' + a + '\')">' + t + "</button>"; };
-        return '<div class="mu-set-text"><div class="mu-set-title">🔒 ' + T("رمز ورود", "Entry PIN") + '<span class="mu-set-badge">' + (c ? T("روشن، " + num(c.n) + " رقمی", "ON, " + c.n + " digits") : T("خاموش", "OFF")) + '</span></div><div class="mu-set-desc">' +
+        var c = cfg(), sy = isSync(), br = c && bioRec(),
+            b = function (a, t) { return '<button type="button" class="btn-main" style="margin:8px 0 0;margin-inline-end:8px;padding:8px 14px" onclick="MKPin.start(\'' + a + '\')">' + t + "</button>"; },
+            badge = function (t) { return '<span class="mu-set-badge">' + t + "</span>"; },
+            sub = 'style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(127,127,127,.25)"';
+        var h = '<div class="mu-set-text"><div class="mu-set-title">🔒 ' + T("رمز ورود", "Entry PIN") + badge(c ? T("روشن، " + num(c.n) + " رقمی", "ON, " + c.n + " digits") : T("خاموش", "OFF")) + '</div><div class="mu-set-desc">' +
             T("بعد از صفحه‌ی بارگذاری رمز خواسته می‌شود. با Telegram Cloud روی دستگاه‌های دیگرِ همین حساب هم اعمال می‌شود.", "Ask for a numeric PIN after the loading screen. Synced to your other devices through Telegram Cloud.") + "</div></div><div>" +
             (c ? b("set", T("تغییر رمز", "Change PIN")) + b("off", T("خاموش کردن", "Turn off")) : b("set", T("تعیین رمز", "Set a PIN"))) + "</div>";
+        if (c && bioKind) h += "<div " + sub + '><div class="mu-set-text"><div class="mu-set-title">👆 ' + T("ورود با اثر انگشت", "Fingerprint sign-in") + badge(br ? T("روشن", "ON") : T("خاموش", "OFF")) + '</div><div class="mu-set-desc">' +
+            T("فقط روی همین دستگاه ذخیره می‌شود و همگام نمی‌شود.", "Stored on this device only; never synced.") + "</div></div><div>" +
+            b("bio", br ? T("غیرفعال کردن", "Disable") : T("فعال کردن", "Enable")) + "</div></div>";
+        return h;
     }
     function refresh() { var r = document.getElementById("mkPinRow"); if (r) r.innerHTML = inner(); }
     window.MKPin = {
         start: start,
-        row: function () { return '<div class="mu-set-row" id="mkPinRow" style="flex-direction:column;align-items:stretch">' + inner() + "</div>"; }
+        row: function () { if (bioKind === undefined) bioCheck(function (k) { bioKind = k || null; refresh(); }); return '<div class="mu-set-row" id="mkPinRow" style="flex-direction:column;align-items:stretch">' + inner() + "</div>"; }
     };
     /* همگام‌سازی با Telegram Cloud: نسخه‌ای که زمان (t) تازه‌تری دارد برنده است */
     function cloud() {
@@ -2141,8 +2251,8 @@ else
         localStorage.setItem(KEY, JSON.stringify(v));
         push(v);
     }
-    function push(v) { try { var c = cloud(); c && c.setItem(KEY, JSON.stringify(v), function () { }); } catch (e) { } }
-    function lock() { mode = "lock"; verify("Notes", function () { mode = ""; close(); }); }
+    function push(v) { try { if (!isSync()) return; var c = cloud(); c && c.setItem(KEY, JSON.stringify(v), function () { }); } catch (e) { } }
+    function lock() { mode = "lock"; verify("Notes", function () { mode = ""; close(); }, null, true); }
     function apply(remote) {
         var local = get(KEY);
         if (remote && (!local || (remote.t || 0) > (local.t || 0))) {
@@ -2160,6 +2270,7 @@ else
     }
     function release() { if (mode === "wait") { mode = ""; close(); } }
     function sync(tries) {
+        if (!isSync()) { release(); return; }
         var c = cloud();
         if (!c) { if (tries > 0) setTimeout(function () { sync(tries - 1); }, 100); return; }
         try {
@@ -2172,12 +2283,13 @@ else
     var inTg = /tgWebApp(Data|Version|Platform)=/.test(location.hash + location.search);
     try { inTg = inTg || !!sessionStorage.getItem("__telegram__initParams"); } catch (e) { }
     if (cfg()) lock();
-    else if (inTg && !get(KEY)) {
+    else if (inTg && isSync() && !get(KEY)) {
         /* اولین اجرا روی این دستگاه: تا جواب Cloud برسد محتوا پنهان می‌ماند (حداکثر ۶ ثانیه) */
         mode = "wait";
         shell().querySelector("p").textContent = T("در حال بررسی رمز ورود…", "Checking entry PIN…");
         setTimeout(release, 6000);
     }
+    bioCheck(function (k) { bioKind = k || null; });
     sync(100);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) sync(0); });
 })();
