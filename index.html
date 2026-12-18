@@ -2064,7 +2064,8 @@ else
             if (pin.length === n) {
                 busy = true;
                 setTimeout(function () {
-                    done(pin, function (m) { p.textContent = m; }, function () { pin = ""; busy = false; paint(); });
+                    try { done(pin, function (m) { p.textContent = m; }, function () { pin = ""; busy = false; paint(); }); }
+                    catch (e) { p.textContent = T("خطا؛ دوباره تلاش کنید", "Error. Try again"); pin = ""; busy = false; paint(); }
                 }, 120);
             }
         };
@@ -2072,10 +2073,21 @@ else
             var b = button(pad, k === "del" ? "⌫" : k && num(k), function () { press(k); });
             if (!k) b.style.visibility = "hidden";
         });
-        if (bio) button(w, T("👆 ورود با اثر انگشت", "👆 Use fingerprint"), function () {
-            if (busy) return; busy = true;
-            bioAuth(function () { try { localStorage.removeItem(FAIL); } catch (e) { } bio(); }, function (m) { busy = false; p.textContent = m; });
-        }, "txt");
+        if (bio) {
+            /* دکمه‌ی اثر انگشت هرگز صفحه‌ی رمز را قفل نمی‌کند؛ اگر پاسخی نیامد، پیام می‌دهد و دوباره قابل زدن است */
+            var bioTok = 0, bioT = 0;
+            button(w, T("👆 ورود با اثر انگشت", "👆 Use fingerprint"), function () {
+                var my = ++bioTok; clearTimeout(bioT);
+                p.textContent = T("در حال بررسی اثر انگشت…", "Checking fingerprint…");
+                bioT = setTimeout(function () {
+                    if (my === bioTok) p.textContent = T("پاسخی از اثر انگشت نیامد؛ دوباره بزنید یا رمز را وارد کنید", "No fingerprint response. Tap again or enter your PIN");
+                }, 10000);
+                try {
+                    bioAuth(function () { clearTimeout(bioT); try { localStorage.removeItem(FAIL); } catch (e) { } bio(); },
+                        function (m) { if (my !== bioTok) return; clearTimeout(bioT); p.textContent = m; });
+                } catch (e) { clearTimeout(bioT); p.textContent = T("اثر انگشت تأیید نشد؛ با رمز وارد شوید", "Fingerprint failed. Use your PIN"); }
+            }, "txt");
+        }
         if (cancel) button(w, T("انصراف", "Cancel"), cancel, "txt");
     }
     /* رمز فعلی را می‌پرسد؛ بعد از ۵ بار اشتباه ۳۰ ثانیه قفل می‌شود */
@@ -2186,7 +2198,7 @@ else
                     timeout: 60000, attestation: "none" } })
                     .then(function (cr) { done("wa", b64(new Uint8Array(cr.rawId))); }, function () { fail(T("اثر انگشت تأیید نشد", "Fingerprint was not confirmed")); });
             }
-            fail(T("این دستگاه اثر انگشت را پشتیبانی نمی‌کند", "This device does not support fingerprint"));
+            fail(T("این دستگاه یا محیط (مرورگر/تلگرام) اثر انگشت را در دسترس نمی‌دهد. در مرورگر، صفحه باید با https باز شود و قفل صفحه یا اثر انگشت گوشی فعال باشد؛ در تلگرام نسخه ۷٫۲ به بالا لازم است.", "This device or environment (browser/Telegram) does not expose fingerprint. In a browser the page must be opened over https and the phone needs a screen lock or fingerprint set up; Telegram 7.2 or newer is required."));
         });
     }
     function bioAuth(ok, fail) {
@@ -2195,7 +2207,7 @@ else
         if (r.k === "tg") {
             return tgReady(function (m) {
                 if (!m || !m.isAccessGranted || !m.isBiometricTokenSaved) return bad();
-                m.authenticate({ reason: T("ورود به یادداشت‌ها", "Unlock notes") }, function (good, token) { good && token ? ok() : bad(); });
+                try { m.authenticate({ reason: T("ورود به یادداشت‌ها", "Unlock notes") }, function (good, token) { good && token ? ok() : bad(); }); } catch (e) { bad(); }
             });
         }
         try {
@@ -2214,7 +2226,8 @@ else
         try { window.MK && MK.liteHost && MK.liteHost.closeDialog(); } catch (e) { }
         if (action === "off") verify(T("خاموش کردن رمز", "Turn PIN off"), function () { bioOff(); save({ off: 1, t: Date.now() }); back(); }, back);
         else if (action === "bio") {
-            if (bioRec()) verify(T("غیرفعال کردن اثر انگشت", "Disable fingerprint"), function () { bioOff(); back(); }, back);
+            if (!cfg()) create();
+            else if (bioRec()) verify(T("غیرفعال کردن اثر انگشت", "Disable fingerprint"), function () { bioOff(); back(); }, back);
             else verify(T("رمز فعلی", "Current PIN"), function () {
                 bioEnroll(back, function (m) { var w = shell(); w.querySelector("h2").textContent = T("اثر انگشت", "Fingerprint"); w.querySelector("p").textContent = m; button(w, T("بازگشت", "Back"), back, "txt"); });
             }, back);
@@ -2229,15 +2242,19 @@ else
         var h = '<div class="mu-set-text"><div class="mu-set-title">🔒 ' + T("رمز ورود", "Entry PIN") + badge(c ? T("روشن، " + num(c.n) + " رقمی", "ON, " + c.n + " digits") : T("خاموش", "OFF")) + '</div><div class="mu-set-desc">' +
             T("بعد از صفحه‌ی بارگذاری رمز خواسته می‌شود. با Telegram Cloud روی دستگاه‌های دیگرِ همین حساب هم اعمال می‌شود.", "Ask for a numeric PIN after the loading screen. Synced to your other devices through Telegram Cloud.") + "</div></div><div>" +
             (c ? b("set", T("تغییر رمز", "Change PIN")) + b("off", T("خاموش کردن", "Turn off")) : b("set", T("تعیین رمز", "Set a PIN"))) + "</div>";
-        if (c && bioKind) h += "<div " + sub + '><div class="mu-set-text"><div class="mu-set-title">👆 ' + T("ورود با اثر انگشت", "Fingerprint sign-in") + badge(br ? T("روشن", "ON") : T("خاموش", "OFF")) + '</div><div class="mu-set-desc">' +
-            T("فقط روی همین دستگاه ذخیره می‌شود و همگام نمی‌شود.", "Stored on this device only; never synced.") + "</div></div><div>" +
+        var bd = T("فقط روی همین دستگاه ذخیره می‌شود و همگام نمی‌شود.", "Stored on this device only; never synced.");
+        if (!c) bd += T(" برای فعال‌سازی ابتدا رمز تعیین می‌شود و بعد اثر انگشت پیشنهاد می‌شود.", " You will set a PIN first, then fingerprint is offered.");
+        else if (!br && bioKind === undefined) bd += T(" (در حال بررسی پشتیبانی دستگاه…)", " (checking device support…)");
+        else if (!br && !bioKind) bd += T(" ⚠️ الان این دستگاه یا محیط اثر انگشت را در دسترس نمی‌دهد؛ با زدن «فعال کردن» دوباره بررسی می‌شود.", " ⚠️ This device or environment does not expose fingerprint right now; tapping Enable checks again.");
+        h += "<div " + sub + '><div class="mu-set-text"><div class="mu-set-title">👆 ' + T("ورود با اثر انگشت", "Fingerprint sign-in") + badge(br ? T("روشن", "ON") : T("خاموش", "OFF")) + '</div><div class="mu-set-desc">' +
+            bd + "</div></div><div>" +
             b("bio", br ? T("غیرفعال کردن", "Disable") : T("فعال کردن", "Enable")) + "</div></div>";
         return h;
     }
     function refresh() { var r = document.getElementById("mkPinRow"); if (r) r.innerHTML = inner(); }
     window.MKPin = {
         start: start,
-        row: function () { if (bioKind === undefined) bioCheck(function (k) { bioKind = k || null; refresh(); }); return '<div class="mu-set-row" id="mkPinRow" style="flex-direction:column;align-items:stretch">' + inner() + "</div>"; }
+        row: function () { if (!bioKind) { var was = bioKind; bioCheck(function (k) { bioKind = k || null; if (was === undefined || was !== bioKind) refresh(); }); } return '<div class="mu-set-row" id="mkPinRow" style="flex-direction:column;align-items:stretch">' + inner() + "</div>"; }
     };
     /* همگام‌سازی با Telegram Cloud: نسخه‌ای که زمان (t) تازه‌تری دارد برنده است */
     function cloud() {
@@ -21721,7 +21738,7 @@ try {
 catch { }
 (function () { var once = function () { ["touchstart", "pointerdown", "mousedown"].forEach(function (ev) { window.removeEventListener(ev, once, !0); }), mu_tgFsRefresh(); }; ["touchstart", "pointerdown", "mousedown"].forEach(function (ev) { window.addEventListener(ev, once, { capture: !0, passive: !0 }); }); })(), window.__mkSplashDone && mu_tgFsRefreshBurst();
 // Plain JS flag (window.__muTgOk): true only inside a real Telegram client with CloudStorage.
-function mu_applyTelegramSetup() { TG = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null, IS_TELEGRAM = !!(TG && (TG.initData && String(TG.initData).length || TG.platform && TG.platform !== "unknown")) || /Telegram/i.test(navigator.userAgent || ""), hasCloudStorage = mu_tgCloudAvailable(TG), window.__muTgOk = !!(IS_TELEGRAM && hasCloudStorage); try {
+function mu_applyTelegramSetup() { TG = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null, IS_TELEGRAM = !!(TG && (TG.initData && String(TG.initData).length || TG.platform && TG.platform !== "unknown")) || /Telegram/i.test(navigator.userAgent || ""), hasCloudStorage = mu_tgCloudAvailable(TG), window.__muTgOk = !!(IS_TELEGRAM && hasCloudStorage); try { var __h = document.documentElement; window.__muTgOk ? __h.setAttribute("data-mu-tgok", "1") : __h.removeAttribute("data-mu-tgok"); window.dispatchEvent(new Event("mu-tgok")); } catch (e) { } try {
     TG && TG.ready && TG.ready(), TG && TG.expand && TG.expand();
 }
 catch { }
@@ -42537,7 +42554,7 @@ var now = Date.now(); if (!(window.__muNfsSbAt && now - window.__muNfsSbAt < 500
             if (!ids.length) return;
             var p = document.createElement("div"); p.className = "mu-nfs-bar mu-nfs-bar2";
             ids.forEach(function (id) { var b = document.getElementById(BTN[id]); b && p.appendChild(b); });
-            p.classList.toggle("mu-nfs-one", ids.length === 1);
+            p.classList.toggle("mu-nfs-one", ids.filter(function (x) { return x !== "backup" || window.__muTgOk === true; }).length === 1);
             row.insertBefore(p, last.nextSibling); last = p;
         });
         old.forEach(function (p) { p.parentNode && p.parentNode.removeChild(p); });
@@ -42565,6 +42582,7 @@ var now = Date.now(); if (!(window.__muNfsSbAt && now - window.__muNfsSbAt < 500
         ro.observe(row); [].slice.call(row.children).forEach(function (k) { if (k !== barEl()) ro.observe(k); });
     }
     window.addEventListener("resize", fitSearch);
+    window.addEventListener("mu-tgok", function () { try { apply(); } catch (e) { } });
     var MAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
     function barEl() { return document.querySelector("#muNotesFs .mu-nfs-bar:not(.mu-nfs-bar2)"); }
     // search box with nothing else inside: shown as a magnifier circle; a tap expands it to full size and focuses the field
@@ -42640,7 +42658,10 @@ var now = Date.now(); if (!(window.__muNfsSbAt && now - window.__muNfsSbAt < 500
 #muNotesFs.mu-selecting .mu-nfs-row { display:none; }
 /* Cloud button + the search box that turns into the auto-backup action bar */
 #muNfsBackupBtn svg, #muNfsMediaBtn svg { width:26px; height:26px; overflow:visible; }
-#muNfsBackupBtn.mu-on { background:#7f7f7f33; }
+/* آیکون بکاپ ابری فقط داخل تلگرام (با CloudStorage) نمایش داده می‌شود */
+  html:not([data-mu-tgok]) #muNfsBackupBtn { display:none!important; }
+  html:not([data-mu-tgok]) .mu-nfs-row > .mu-nfs-bar2:has(> #muNfsBackupBtn):not(:has(> button:not(#muNfsBackupBtn))) { display:none!important; }
+  #muNfsBackupBtn.mu-on { background:#7f7f7f33; }
 #muNfsBackupBtn[aria-busy=true] { cursor:progress; }
 #muNfsBackupBtn .mu-bk-arr { transform-box:view-box; transform-origin:50% 50%; }
 #muNfsBackupBtn.mu-run .mu-bk-arr { animation:muNfsBkPulse 1.4s ease-in-out infinite; }
@@ -43693,7 +43714,7 @@ body.mu-nfsbk-on #mkBackupBar { display:none!important; }
     function navToggleGrp(sec) { var grp = sec.closest(".mu-nav-grp"); if (!grp) return; var k = sec.getAttribute("data-navtoggle"), c = grp.classList.toggle("mu-collapsed"); sec.setAttribute("aria-expanded", c ? "false" : "true"); navColl()[k] = c ? 1 : 0; clearTimeout(window.__mkNavSaveT), window.__mkNavSaveT = setTimeout(function () { try { localStorage.setItem("mkNavCollapsed", JSON.stringify(navColl())); } catch (e) { console.warn("silent catch -> setItem @muNotesFsJs:787", e); } }, 400); }
     document.addEventListener("click", function (e) { var t = e.target && e.target.closest && e.target.closest("#muNavPanel .mu-nav-sec[data-navtoggle]"); if (t) { e.preventDefault(), e.stopPropagation(), navToggleGrp(t); } }, !0);
     document.addEventListener("keydown", function (e) { if (e.key !== "Enter" && e.key !== " ") return; var t = e.target && e.target.closest && e.target.closest("#muNavPanel .mu-nav-sec[data-navtoggle]"); if (t) { e.preventDefault(), navToggleGrp(t); } }, !0);
-    var NAV_GROUPS = [{ fa: "مدیریت یادداشت‌ها", en: "Notes Management", items: [{ k: "notes", ic: "bulb", fa: "یادداشت‌ها", en: "Notes", pr: "a" }, { k: "folders", ic: "folder", fa: "پوشه‌ها", en: "Folders", pr: "a" }, { k: "list", ic: "list", fa: "لیست", en: "List", pr: "b" }, { k: "vault", ic: "vault", fa: "گاوصندوق", en: "Vault", pr: "b" }, { k: "search", ic: "search", fa: "جستجوی هوشمند", en: "Smart Search", pr: "b" }, { k: "delete", ic: "trash", fa: "حذف", en: "Delete", pr: "b" }] }, { fa: "مجموعه‌ها", en: "Collections", items: [{ k: "archive", ic: "archive", fa: "بایگانی", en: "Archive" }, { k: "favorites", ic: "star", fa: "علاقه‌مندی‌ها", en: "Favorites", pr: "d" }, { k: "locked", ic: "lock", fa: "قفل‌شده‌ها", en: "Locked", pr: "d" }, { k: "pinned", ic: "pin", fa: "پین‌شده‌ها", en: "Pinned", pr: "h" }, { k: "tags", ic: "tags", fa: "برچسب‌ها", en: "Tags", pr: "h" }] }, { fa: "پشتیبان‌گیری داده‌ها", en: "Data backup", items: [{ k: "cloud", ic: "cloud", fa: "بکاپ ابری تلگرام", en: "Telegram Cloud Backup", pr: "m" }, { k: "imp", ic: "imp", fa: "ورودی‌ها", en: "Import", pr: "c" }, { k: "exp", ic: "exp", fa: "خروجی‌ها", en: "Export", pr: "c" }] }, { fa: "ابزارها", en: "Tools", items: [{ k: "fileviewer", ic: "fview", fa: "نمایشگر و رمزگشایی فایل‌ها", en: "File Viewer & Decryptor" }, { k: "morse", ic: "morse", fa: "مبدل کد مورس", en: "Morse Code Converter", pr: "e" }, { k: "binary", ic: "binary", fa: "مبدل کد باینری", en: "Binary Code Converter", pr: "e" }, { k: "kg", ic: "graph", fa: "شبکه دانش", en: "Knowledge Graph", pr: "g" }, { k: "portal", ic: "portal", fa: "پورتال رندوم", en: "Random Portal", pr: "g" }] }], navTimer = 0, navIsOpen = !1;
+    var NAV_GROUPS = [{ fa: "مدیریت یادداشت‌ها", en: "Notes Management", items: [{ k: "notes", ic: "bulb", fa: "یادداشت‌ها", en: "Notes", pr: "a" }, { k: "folders", ic: "folder", fa: "پوشه‌ها", en: "Folders", pr: "a" }, { k: "list", ic: "list", fa: "لیست", en: "List", pr: "b" }, { k: "vault", ic: "vault", fa: "گاوصندوق", en: "Vault", pr: "b" }, { k: "search", ic: "search", fa: "جستجوی هوشمند", en: "Smart Search", pr: "b" }, { k: "delete", ic: "trash", fa: "حذف", en: "Delete", pr: "b" }] }, { fa: "مجموعه‌ها", en: "Collections", items: [{ k: "archive", ic: "archive", fa: "بایگانی", en: "Archive" }, { k: "favorites", ic: "star", fa: "علاقه‌مندی‌ها", en: "Favorites", pr: "d" }, { k: "locked", ic: "lock", fa: "قفل‌شده‌ها", en: "Locked", pr: "d" }, { k: "pinned", ic: "pin", fa: "پین‌شده‌ها", en: "Pinned", pr: "h" }, { k: "tags", ic: "tags", fa: "برچسب‌ها", en: "Tags", pr: "h" }] }, { fa: "پشتیبان‌گیری داده‌ها", en: "Data backup", items: [{ k: "cloud", ic: "cloud", fa: "بکاپ ابری تلگرام", en: "Telegram Cloud Backup", pr: "m" }, { k: "imp", ic: "imp", fa: "ورودی‌ها", en: "Import", pr: "c" }, { k: "exp", ic: "exp", fa: "خروجی‌ها", en: "Export", pr: "c" }] }, { fa: "ابزارها", en: "Tools", items: [{ k: "fileviewer", ic: "fview", fa: "نمایشگر و رمزگشایی فایل‌ها", en: "File Viewer & Decryptor" }, { k: "morse", ic: "morse", fa: "مبدل کد مورس", en: "Morse Code Converter", pr: "e" }, { k: "binary", ic: "binary", fa: "مبدل کد باینری", en: "Binary Code Converter", pr: "e" }, { k: "kg", ic: "graph", fa: "شبکه دانش", en: "Knowledge Graph", pr: "g" }, { k: "portal", ic: "portal", fa: "پورتال رندوم", en: "Random Portal", pr: "g" }] }], navTimer = 0, navIsOpen = !1; window.addEventListener("mu-tgok", function () { try { navIsOpen && typeof buildNav == "function" && buildNav(); } catch (e) { } });
     function modalEl() { return $2("advancedModal"); }
     function modalVisible() { var m = modalEl(); return !!(m && m.style.display === "flex"); }
     function fsOpen() { var r = $2("muNotesFs"); return !!(r && r.classList.contains("mu-open")); }
@@ -43743,7 +43764,7 @@ body.mu-nfsbk-on #mkBackupBar { display:none!important; }
     } }
     function buildNav() { var p = $2("muNavPanel"); if (p) {
         var cur = curPage();
-        p.classList.toggle("mu-nav-paired", pairOn()), p.innerHTML = '<div class="mu-nav-head"><button type="button" class="mu-nav-set' + (cur === "settings" ? " on" : "") + '" data-nav="settings" aria-label="' + (fa2() ? "تنظیمات" : "Settings") + '" title="' + (fa2() ? "تنظیمات" : "Settings") + '">' + ICONS.gear + '</button><button type="button" class="mu-nav-layout" data-nav="layout" aria-label="' + (fa2() ? "تغییر نمایش منو" : "Change menu layout") + '" title="' + (fa2() ? "تغییر نمایش منو" : "Change menu layout") + '">' + (pairOn() ? ICONS.rows : ICONS.grid) + "<span>" + (fa2() ? "نمایش" : "Layout") + '</span></button><button type="button" class="mu-nav-dash' + (cur === "dash" ? " on" : "") + '" data-nav="dash" aria-label="' + (fa2() ? "داشبورد" : "Dashboard") + '" title="' + (fa2() ? "داشبورد" : "Dashboard") + '"><span dir="auto">' + (fa2() ? "داشبورد" : "Dashboard") + '</span></button><span class="mu-nav-hspacer" aria-hidden="true" style="flex:1 1 0;min-width:0"></span><button type="button" class="mu-nav-lang" data-nav="lang" aria-label="' + (fa2() ? "تغییر زبان" : "Change language") + '">' + ICONS.globe + '<span dir="auto">' + (fa2() ? "English" : "فارسی") + "</span></button></div>" + NAV_GROUPS.map(function (g, gi) { return (gi ? '<div class="mu-nav-sep"></div>' : "") + '<div class="mu-nav-grp' + (navColl()[g.en] ? " mu-collapsed" : "") + '" data-grp="' + g.en + '"><div class="mu-nav-sec" role="button" tabindex="0" data-navtoggle="' + g.en + '" aria-expanded="' + (navColl()[g.en] ? "false" : "true") + '"><span dir="auto">' + esc(fa2() ? g.fa : g.en) + '</span><svg class="mu-nav-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div><div class="mu-nav-body"><div class="mu-nav-inner">' + (function () { for (var out = [], i = 0, its = g.items; i < its.length;)
+        p.classList.toggle("mu-nav-paired", pairOn()), p.innerHTML = '<div class="mu-nav-head"><button type="button" class="mu-nav-set' + (cur === "settings" ? " on" : "") + '" data-nav="settings" aria-label="' + (fa2() ? "تنظیمات" : "Settings") + '" title="' + (fa2() ? "تنظیمات" : "Settings") + '">' + ICONS.gear + '</button><button type="button" class="mu-nav-layout" data-nav="layout" aria-label="' + (fa2() ? "تغییر نمایش منو" : "Change menu layout") + '" title="' + (fa2() ? "تغییر نمایش منو" : "Change menu layout") + '">' + (pairOn() ? ICONS.rows : ICONS.grid) + "<span>" + (fa2() ? "نمایش" : "Layout") + '</span></button><button type="button" class="mu-nav-dash' + (cur === "dash" ? " on" : "") + '" data-nav="dash" aria-label="' + (fa2() ? "داشبورد" : "Dashboard") + '" title="' + (fa2() ? "داشبورد" : "Dashboard") + '"><span dir="auto">' + (fa2() ? "داشبورد" : "Dashboard") + '</span></button><span class="mu-nav-hspacer" aria-hidden="true" style="flex:1 1 0;min-width:0"></span><button type="button" class="mu-nav-lang" data-nav="lang" aria-label="' + (fa2() ? "تغییر زبان" : "Change language") + '">' + ICONS.globe + '<span dir="auto">' + (fa2() ? "English" : "فارسی") + "</span></button></div>" + NAV_GROUPS.map(function (g, gi) { return (gi ? '<div class="mu-nav-sep"></div>' : "") + '<div class="mu-nav-grp' + (navColl()[g.en] ? " mu-collapsed" : "") + '" data-grp="' + g.en + '"><div class="mu-nav-sec" role="button" tabindex="0" data-navtoggle="' + g.en + '" aria-expanded="' + (navColl()[g.en] ? "false" : "true") + '"><span dir="auto">' + esc(fa2() ? g.fa : g.en) + '</span><svg class="mu-nav-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div><div class="mu-nav-body"><div class="mu-nav-inner">' + (function () { for (var out = [], i = 0, its = g.items.filter(function (x) { return x.k !== "cloud" || window.__muTgOk === !0; }); i < its.length;)
             pairOn() && its[i].pr && its[i + 1] && its[i + 1].pr === its[i].pr ? (out.push('<div class="mu-nav-pair">' + navItemHtml(its[i], cur) + navItemHtml(its[i + 1], cur) + "</div>"), i += 2) : pairOn() ? (out.push('<div class="mu-nav-pair mu-nav-solo">' + navItemHtml(its[i], cur) + "</div>"), i++) : (out.push(navItemHtml(its[i], cur)), i++); return out.join(""); })() + "</div></div></div>"; }).join("");
     } }
     // Markhin sigil: a black & white emblem at the bottom of the menu (grid layout only). Tap it and it
